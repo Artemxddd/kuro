@@ -95,7 +95,9 @@ pub fn parse_proxy_server(text: &str) -> Option<String> {
         if !trimmed.starts_with("ProxyServer") {
             continue;
         }
-        let Some((_, value)) = trimmed.split_once("REG_SZ") else { continue };
+        let Some((_, value)) = trimmed.split_once("REG_SZ") else {
+            continue;
+        };
         let mut v = value.trim();
         // Может быть список: «http=127.0.0.1:8080;https=127.0.0.1:8080»
         if let Some((first, _)) = v.split_once(';') {
@@ -143,7 +145,9 @@ pub fn parse_proxy_enable(text: &str) -> bool {
         if !trimmed.starts_with("ProxyEnable") {
             continue;
         }
-        let Some((_, value)) = trimmed.split_once("REG_DWORD") else { continue };
+        let Some((_, value)) = trimmed.split_once("REG_DWORD") else {
+            continue;
+        };
         let hex = value.trim().trim_start_matches("0x").trim();
         return u32::from_str_radix(hex, 16).unwrap_or(0) != 0;
     }
@@ -363,21 +367,33 @@ mod tests {
 
     #[test]
     fn normalize_adds_scheme() {
-        assert_eq!(normalize("127.0.0.1:2080").as_deref(), Some("http://127.0.0.1:2080"));
-        assert_eq!(normalize("socks5://127.0.0.1:1080").as_deref(), Some("socks5://127.0.0.1:1080"));
+        assert_eq!(
+            normalize("127.0.0.1:2080").as_deref(),
+            Some("http://127.0.0.1:2080")
+        );
+        assert_eq!(
+            normalize("socks5://127.0.0.1:1080").as_deref(),
+            Some("socks5://127.0.0.1:1080")
+        );
         assert_eq!(normalize("   "), None);
     }
 
     #[test]
     fn parses_registry_value() {
         let text = "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings\n    ProxyServer    REG_SZ    127.0.0.1:2080\n";
-        assert_eq!(parse_proxy_server(text).as_deref(), Some("http://127.0.0.1:2080"));
+        assert_eq!(
+            parse_proxy_server(text).as_deref(),
+            Some("http://127.0.0.1:2080")
+        );
     }
 
     #[test]
     fn parses_registry_value_with_protocols() {
         let text = "    ProxyServer    REG_SZ    http=127.0.0.1:8080;https=127.0.0.1:8080\n";
-        assert_eq!(parse_proxy_server(text).as_deref(), Some("http://127.0.0.1:8080"));
+        assert_eq!(
+            parse_proxy_server(text).as_deref(),
+            Some("http://127.0.0.1:8080")
+        );
     }
 
     #[test]
@@ -393,7 +409,13 @@ mod tests {
     fn parses_proxy_enable() {
         let off = "    ProxyEnable    REG_DWORD    0x0\n";
         let on = "    ProxyEnable    REG_DWORD    0x1\n";
-        assert!(!parse_proxy_enable(off), "выключенный прокси не должен включаться");
-        assert!(parse_proxy_enable(on), "включённый прокси должен применяться");
+        assert!(
+            !parse_proxy_enable(off),
+            "выключенный прокси не должен включаться"
+        );
+        assert!(
+            parse_proxy_enable(on),
+            "включённый прокси должен применяться"
+        );
     }
 }

@@ -120,8 +120,8 @@ fn read_index(root: &Path) -> Vec<CacheItem> {
 fn write_index(root: &Path, items: &[CacheItem]) -> Result<(), String> {
     let path = index_path(root);
     let tmp = root.join("index.json.tmp");
-    let text =
-        serde_json::to_string_pretty(items).map_err(|e| format!("Не удалось подготовить индекс: {e}"))?;
+    let text = serde_json::to_string_pretty(items)
+        .map_err(|e| format!("Не удалось подготовить индекс: {e}"))?;
     std::fs::write(&tmp, text).map_err(|e| format!("Не удалось записать индекс: {e}"))?;
     std::fs::rename(&tmp, &path).map_err(|e| format!("Не удалось сохранить индекс: {e}"))?;
     Ok(())
@@ -203,8 +203,8 @@ fn download_to(url: &str, part: &Path, final_path: &Path) -> Result<u64, String>
         .with_config()
         .limit(MAX_FILE_SIZE + 1)
         .reader();
-    let mut file = std::fs::File::create(part)
-        .map_err(|e| format!("Не удалось создать файл кэша: {e}"))?;
+    let mut file =
+        std::fs::File::create(part).map_err(|e| format!("Не удалось создать файл кэша: {e}"))?;
     let mut buf = vec![0u8; 64 * 1024];
     let mut total: u64 = 0;
     loop {
@@ -290,11 +290,10 @@ async fn add_one(app: AppHandle, req: CacheRequest) -> Result<(CacheItem, bool),
     let dl_url = url.clone();
     let dl_part = part.clone();
     let dl_final = final_path.clone();
-    let downloaded = tauri::async_runtime::spawn_blocking(move || {
-        download_to(&dl_url, &dl_part, &dl_final)
-    })
-    .await
-    .map_err(|e| format!("Ошибка загрузки: {e}"))?;
+    let downloaded =
+        tauri::async_runtime::spawn_blocking(move || download_to(&dl_url, &dl_part, &dl_final))
+            .await
+            .map_err(|e| format!("Ошибка загрузки: {e}"))?;
 
     let size = match downloaded {
         Ok(size) => size,
@@ -465,7 +464,10 @@ mod tests {
 
     #[test]
     fn extension_from_url() {
-        assert_eq!(extension_for("https://music.example/get-mp3/123/456"), "mp3");
+        assert_eq!(
+            extension_for("https://music.example/get-mp3/123/456"),
+            "mp3"
+        );
         assert_eq!(extension_for("https://cdn.example/track.m4a?x=1"), "m4a");
         assert_eq!(extension_for("https://cdn.example/track.opus#part"), "opus");
         assert_eq!(extension_for("https://cdn.example/track.ogg"), "ogg");

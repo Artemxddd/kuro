@@ -80,7 +80,12 @@ pub fn set_widget_pinned(_app: AppHandle, _pinned: bool) {}
 
 #[tauri::command]
 pub fn widget_probe(_app: AppHandle, _hover: Option<bool>) -> WidgetProbe {
-    WidgetProbe { playing: false, app_open: true, visible: false, hover_allowed: false }
+    WidgetProbe {
+        playing: false,
+        app_open: true,
+        visible: false,
+        hover_allowed: false,
+    }
 }
 
 #[tauri::command]

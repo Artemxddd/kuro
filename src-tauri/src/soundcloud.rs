@@ -110,7 +110,11 @@ fn agent(timeout: u64) -> ureq::Agent {
 }
 
 fn fetch_text(agent: &ureq::Agent, url: &str) -> Option<String> {
-    let mut r = agent.get(url).header("User-Agent", BROWSER_UA).call().ok()?;
+    let mut r = agent
+        .get(url)
+        .header("User-Agent", BROWSER_UA)
+        .call()
+        .ok()?;
     if !r.status().is_success() {
         return None;
     }
@@ -129,7 +133,9 @@ fn grab_after(hay: &str, needle: &str, min_len: usize, max_len: usize) -> Option
         let mut i = from + p + needle.len();
         let bytes = hay.as_bytes();
         // Пропускаем разделители: пробелы, двоеточие, знак равенства, кавычки
-        while i < bytes.len() && matches!(bytes[i], b' ' | b'\t' | b':' | b'=' | b'"' | b'\'' | b'`') {
+        while i < bytes.len()
+            && matches!(bytes[i], b' ' | b'\t' | b':' | b'=' | b'"' | b'\'' | b'`')
+        {
             i += 1;
         }
         let beg = i;
@@ -159,8 +165,18 @@ fn script_urls(html: &str) -> Vec<String> {
         let rest = &html[start..];
         let end = rest
             .find(|c: char| {
-                c == '"' || c == '\'' || c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '<'
-                    || c == '>' || c == ')' || c == ',' || c == ';' || c == '\\'
+                c == '"'
+                    || c == '\''
+                    || c == ' '
+                    || c == '\t'
+                    || c == '\n'
+                    || c == '\r'
+                    || c == '<'
+                    || c == '>'
+                    || c == ')'
+                    || c == ','
+                    || c == ';'
+                    || c == '\\'
             })
             .unwrap_or(rest.len());
         let url = &rest[..end];
@@ -176,7 +192,9 @@ fn script_urls(html: &str) -> Vec<String> {
 fn discover_client_id(agent: &ureq::Agent) -> Option<String> {
     let html = fetch_text(agent, "https://soundcloud.com/")?;
     for url in script_urls(&html) {
-        let Some(js) = fetch_text(agent, &url) else { continue };
+        let Some(js) = fetch_text(agent, &url) else {
+            continue;
+        };
         if let Some(id) = grab_after(&js, "client_id", 20, 64) {
             return Some(id);
         }
@@ -289,7 +307,10 @@ fn to_track(v: &Value) -> Option<ScTrack> {
     let title = v["title"].as_str().unwrap_or("Без названия").to_string();
     let artist = v["user"]["username"].as_str().unwrap_or("").to_string();
     let duration = v["duration"].as_f64().unwrap_or(0.0) / 1000.0;
-    let permalink = format!("https://soundcloud.com{}", v["permalink_url"].as_str().unwrap_or(""));
+    let permalink = format!(
+        "https://soundcloud.com{}",
+        v["permalink_url"].as_str().unwrap_or("")
+    );
     let cover = v["artwork_url"]
         .as_str()
         .map(|c| c.replace("-large", "-t500x500"));
@@ -314,7 +335,11 @@ pub fn sc_client_id(app: &AppHandle) -> Option<String> {
 
 /// Поиск треков в каталоге SoundCloud
 #[tauri::command]
-pub async fn sc_search(app: AppHandle, query: String, limit: Option<u32>) -> Result<Vec<ScTrack>, String> {
+pub async fn sc_search(
+    app: AppHandle,
+    query: String,
+    limit: Option<u32>,
+) -> Result<Vec<ScTrack>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let q = urlenc(&query);
         let n = limit.unwrap_or(30).clamp(1, 50);
@@ -342,7 +367,10 @@ pub async fn sc_track(app: AppHandle, id: String) -> Result<ScTrack, String> {
 pub async fn sc_resolve(app: AppHandle, id: String) -> Result<ScStream, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let v = api_get(&app, &format!("/tracks/{id}"))?;
-        let transcodings = v["media"]["transcodings"].as_array().cloned().unwrap_or_default();
+        let transcodings = v["media"]["transcodings"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
         if transcodings.is_empty() {
             return Err("У трека нет доступных потоков".into());
         }
@@ -353,7 +381,10 @@ pub async fn sc_resolve(app: AppHandle, id: String) -> Result<ScStream, String> 
             if t["format"]["protocol"].as_str() == Some("progressive") {
                 if let Some(url) = t["url"].as_str() {
                     let sep = if url.contains('?') { '&' } else { '?' };
-                    return Ok(ScStream { kind: "direct".into(), url: format!("{url}{sep}client_id={cid}") });
+                    return Ok(ScStream {
+                        kind: "direct".into(),
+                        url: format!("{url}{sep}client_id={cid}"),
+                    });
                 }
             }
         }
@@ -361,13 +392,18 @@ pub async fn sc_resolve(app: AppHandle, id: String) -> Result<ScStream, String> 
         // 2. HLS: media-endpoint отдаёт подписанный адрес манифеста
         for t in &transcodings {
             if t["format"]["protocol"].as_str() == Some("hls") {
-                let Some(url) = t["url"].as_str() else { continue };
+                let Some(url) = t["url"].as_str() else {
+                    continue;
+                };
                 let sep = if url.contains('?') { '&' } else { '?' };
                 let agent = agent(20);
                 let j = fetch_json(&agent, &format!("{url}{sep}client_id={cid}"))
                     .ok_or("SoundCloud не отдал адрес потока")?;
                 let manifest = j["url"].as_str().ok_or("Пустой адрес потока")?.to_string();
-                return Ok(ScStream { kind: "hls".into(), url: manifest });
+                return Ok(ScStream {
+                    kind: "hls".into(),
+                    url: manifest,
+                });
             }
         }
 
@@ -430,7 +466,11 @@ fn api_get_auth(app: &AppHandle, path: &str, token: &str) -> Result<Value, Strin
             }
             Ok(mut r) => {
                 let body = r.body_mut().read_to_string().unwrap_or_default();
-                last = format!("SoundCloud ответил кодом {}: {}", r.status().as_u16(), body.trim());
+                last = format!(
+                    "SoundCloud ответил кодом {}: {}",
+                    r.status().as_u16(),
+                    body.trim()
+                );
             }
             Err(e) => return Err(format!("Сеть недоступна: {e}")),
         }
@@ -456,7 +496,10 @@ fn exchange_code(app: &AppHandle, code: &str) -> Result<String, String> {
     let mut r = agent
         .post(TOKEN_URL)
         .header("User-Agent", BROWSER_UA)
-        .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+        .header(
+            "Content-Type",
+            "application/x-www-form-urlencoded; charset=UTF-8",
+        )
         .send(body.as_bytes())
         .map_err(|e| format!("Сеть недоступна: {e}"))?;
     let text = r.body_mut().read_to_string().unwrap_or_default();
@@ -469,9 +512,14 @@ fn exchange_code(app: &AppHandle, code: &str) -> Result<String, String> {
     let err = v["error"].as_str().unwrap_or("").to_string();
     let desc = v["error_description"].as_str().unwrap_or("").to_string();
     Err(match (err.as_str(), desc.as_str()) {
-        ("", "") => format!("SoundCloud не принял код входа: {}", text.trim().chars().take(120).collect::<String>()),
+        ("", "") => format!(
+            "SoundCloud не принял код входа: {}",
+            text.trim().chars().take(120).collect::<String>()
+        ),
         ("invalid_grant", _) => "SoundCloud отклонил код входа. Попробуй войти ещё раз.".into(),
-        ("invalid_request", _) => "SoundCloud не принял запрос обмена кода. Попробуй войти ещё раз.".into(),
+        ("invalid_request", _) => {
+            "SoundCloud не принял запрос обмена кода. Попробуй войти ещё раз.".into()
+        }
         (e, d) => format!("SoundCloud: {e} {d}").trim().to_string(),
     })
 }
@@ -528,9 +576,8 @@ pub async fn sc_login(app: AppHandle) -> Result<(), String> {
     );
     let parsed = Url::parse(&url).map_err(|e| e.to_string())?;
 
-    let listener = TcpListener::bind(("127.0.0.1", CALLBACK_PORT)).map_err(|e| {
-        format!("Не получилось занять порт {CALLBACK_PORT} для входа: {e}")
-    })?;
+    let listener = TcpListener::bind(("127.0.0.1", CALLBACK_PORT))
+        .map_err(|e| format!("Не получилось занять порт {CALLBACK_PORT} для входа: {e}"))?;
     listener.set_nonblocking(true).ok();
 
     let window = WebviewWindowBuilder::new(&app, "sc-auth", WebviewUrl::External(parsed))
@@ -642,7 +689,10 @@ fn finish_login(app: &AppHandle, code: &str) -> Result<ScAccount, String> {
     let account = ScAccount {
         connected: true,
         id: me["id"].as_u64().map(|v| v.to_string()).unwrap_or_default(),
-        username: me["username"].as_str().unwrap_or("Аккаунт SoundCloud").to_string(),
+        username: me["username"]
+            .as_str()
+            .unwrap_or("Аккаунт SoundCloud")
+            .to_string(),
         permalink: me["permalink_url"].as_str().unwrap_or("").to_string(),
         avatar: me["avatar_url"].as_str().map(String::from),
     };
@@ -692,8 +742,15 @@ pub async fn sc_playlists(app: AppHandle) -> Result<Vec<ScPlaylist>, String> {
                 let id = p["id"].as_u64()?.to_string();
                 let title = p["title"].as_str().unwrap_or("Без названия").to_string();
                 let count = p["track_count"].as_u64().unwrap_or(0) as usize;
-                let cover = p["artwork_url"].as_str().map(|c| c.replace("-large", "-t500x500"));
-                Some(ScPlaylist { id, title, count, cover })
+                let cover = p["artwork_url"]
+                    .as_str()
+                    .map(|c| c.replace("-large", "-t500x500"));
+                Some(ScPlaylist {
+                    id,
+                    title,
+                    count,
+                    cover,
+                })
             })
             .collect())
     })
@@ -768,7 +825,10 @@ mod tests {
         assert_eq!(urls.len(), 2, "лишние ссылки: {urls:?}");
         assert!(urls[0].ends_with("/57-9dd8e5ef.js"));
         assert!(urls[1].ends_with("/55-9bfd359c.js"));
-        assert!(urls.iter().all(|u| u.ends_with(".js")), "мусор в адресе: {urls:?}");
+        assert!(
+            urls.iter().all(|u| u.ends_with(".js")),
+            "мусор в адресе: {urls:?}"
+        );
     }
 
     /// Ключ доступа лежит в бандле рядом с другими строками

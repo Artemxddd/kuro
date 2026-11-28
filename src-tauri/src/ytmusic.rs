@@ -58,7 +58,6 @@ const PLAYER_CLIENTS: &[(&str, &str, &str)] = &[
     ("MWEB", "2.20261104.00.00", "2"),
 ];
 
-
 /// Трек YouTube Music
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -217,20 +216,21 @@ fn unescape_js_literal(src: &str) -> String {
         }
         let next = bytes.get(i + 1).copied().unwrap_or(b'\\');
         match next {
-            b'x' if i + 4 <= bytes.len() => {
-                match u8::from_str_radix(&src[i + 2..i + 4], 16) {
-                    Ok(v) => {
-                        out.push(v);
-                        i += 4;
-                    }
-                    Err(_) => {
-                        out.push(next);
-                        i += 2;
-                    }
+            b'x' if i + 4 <= bytes.len() => match u8::from_str_radix(&src[i + 2..i + 4], 16) {
+                Ok(v) => {
+                    out.push(v);
+                    i += 4;
                 }
-            }
+                Err(_) => {
+                    out.push(next);
+                    i += 2;
+                }
+            },
             b'u' if i + 6 <= bytes.len() => {
-                match u32::from_str_radix(&src[i + 2..i + 6], 16).ok().and_then(char::from_u32) {
+                match u32::from_str_radix(&src[i + 2..i + 6], 16)
+                    .ok()
+                    .and_then(char::from_u32)
+                {
                     Some(ch) => {
                         let mut buf = [0u8; 4];
                         out.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
@@ -400,7 +400,6 @@ fn client_version() -> String {
     version
 }
 
-
 /// Актуальная версия клиента обычного YouTube (с сайта, кэш на час)
 ///
 /// Нужна запасному пути поиска: страница YouTube Music бывает закрыта для
@@ -549,7 +548,11 @@ fn youtube_search(query: &str, limit: usize) -> Option<Vec<YtTrack>> {
     let v = youtube_api("search", payload).ok()?;
     let mut items = Vec::new();
     collect_named(&v, "videoRenderer", &mut items);
-    let tracks: Vec<YtTrack> = items.iter().filter_map(to_track_video).take(limit).collect();
+    let tracks: Vec<YtTrack> = items
+        .iter()
+        .filter_map(to_track_video)
+        .take(limit)
+        .collect();
     if tracks.is_empty() {
         None
     } else {
@@ -603,10 +606,17 @@ fn innertube(path: &str, body: Value) -> Result<Value, String> {
         req = req.header("Authorization", auth);
     }
     let mut r = req
-        .send(serde_json::to_string(&payload).unwrap_or_default().as_bytes())
+        .send(
+            serde_json::to_string(&payload)
+                .unwrap_or_default()
+                .as_bytes(),
+        )
         .map_err(|e| format!("Сеть недоступна: {e}"))?;
     if !r.status().is_success() {
-        return Err(format!("YouTube Music ответил кодом {}", r.status().as_u16()));
+        return Err(format!(
+            "YouTube Music ответил кодом {}",
+            r.status().as_u16()
+        ));
     }
     let text = r.body_mut().read_to_string().map_err(|e| e.to_string())?;
     serde_json::from_str(&text).map_err(|e| e.to_string())
@@ -645,7 +655,11 @@ fn innertube_player(video_id: &str, client: (&str, &str, &str)) -> Result<Value,
         req = req.header("Authorization", auth);
     }
     let mut r = req
-        .send(serde_json::to_string(&payload).unwrap_or_default().as_bytes())
+        .send(
+            serde_json::to_string(&payload)
+                .unwrap_or_default()
+                .as_bytes(),
+        )
         .map_err(|e| format!("Сеть недоступна: {e}"))?;
     if !r.status().is_success() {
         return Err(format!("YouTube ответил кодом {}", r.status().as_u16()));
@@ -750,7 +764,10 @@ fn parse_subtitle(runs: &[Value]) -> (String, String, f64) {
     // Первый элемент может быть видом записи — убираем его
     if let Some(first) = groups.first() {
         if let Some(head) = first.first() {
-            if KIND_LABELS.iter().any(|k| k.eq_ignore_ascii_case(head.trim())) {
+            if KIND_LABELS
+                .iter()
+                .any(|k| k.eq_ignore_ascii_case(head.trim()))
+            {
                 groups.remove(0);
             }
         }
@@ -805,8 +822,8 @@ fn parse_subtitle(runs: &[Value]) -> (String, String, f64) {
 /// если точного совпадения нет, исполнитель берётся из части после последнего
 /// « - ».
 fn artist_from_overlay(item: &Value, title: &str) -> Option<String> {
-    let label = item["overlay"]["musicItemThumbnailOverlayRenderer"]["content"]["musicPlayButtonRenderer"]
-        ["accessibilityPlayData"]["accessibilityData"]["label"]
+    let label = item["overlay"]["musicItemThumbnailOverlayRenderer"]["content"]
+        ["musicPlayButtonRenderer"]["accessibilityPlayData"]["accessibilityData"]["label"]
         .as_str()?;
     let mut s = label.trim();
     for suffix in [
@@ -863,7 +880,12 @@ fn to_track(item: &Value) -> Option<YtTrack> {
     let id = item_video_id(item)?;
     let columns = item["flexColumns"].as_array()?;
     let first = &columns[0]["musicResponsiveListItemFlexColumnRenderer"]["text"]["runs"];
-    let title = first.as_array().and_then(|r| r.first()).and_then(|x| x["text"].as_str()).unwrap_or("").to_string();
+    let title = first
+        .as_array()
+        .and_then(|r| r.first())
+        .and_then(|x| x["text"].as_str())
+        .unwrap_or("")
+        .to_string();
 
     // Вторая колонка: исполнитель, альбом, год, длительность
     let (mut artist, album, duration) = match columns.get(1) {
@@ -926,7 +948,11 @@ fn tracks_from_page(url: &str, paths: &[&str], limit: usize) -> Option<Vec<YtTra
 
 /// Поиск по каталогу YouTube Music
 #[tauri::command]
-pub async fn yt_search(_app: AppHandle, query: String, limit: Option<u32>) -> Result<Vec<YtTrack>, String> {
+pub async fn yt_search(
+    _app: AppHandle,
+    query: String,
+    limit: Option<u32>,
+) -> Result<Vec<YtTrack>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let n = limit.unwrap_or(25).clamp(1, 50) as usize;
         let q = crate::soundcloud::urlenc(&query);
@@ -1008,7 +1034,9 @@ fn innertube_stream(video_id: &str) -> Option<String> {
         clients.push((name, ver, id));
     }
     for client in clients {
-        let Ok(v) = innertube_player(video_id, client) else { continue };
+        let Ok(v) = innertube_player(video_id, client) else {
+            continue;
+        };
         let status = v["playabilityStatus"]["status"].as_str().unwrap_or("");
         if status != "OK" {
             continue;
@@ -1158,7 +1186,11 @@ fn sapisid_auth() -> Option<String> {
         .unwrap_or(0);
     let mut hasher = Sha1::new();
     hasher.update(format!("{ts} {} {}", s.sapisid, s.sapisid).as_bytes());
-    let hex: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    let hex: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     Some(format!("SAPISIDHASH {ts}_{hex}"))
 }
 
@@ -1190,7 +1222,9 @@ fn find_image(v: &Value) -> Option<String> {
     match v {
         Value::Object(map) => {
             for (k, val) in map {
-                if (k == "url" || k == "src") && val.as_str().map(|s| s.starts_with("http")).unwrap_or(false) {
+                if (k == "url" || k == "src")
+                    && val.as_str().map(|s| s.starts_with("http")).unwrap_or(false)
+                {
                     return val.as_str().map(String::from);
                 }
                 if let Some(found) = find_image(val) {
@@ -1240,7 +1274,9 @@ struct CookieRow {
 
 /// Сохраняет cookie в формате cookies.txt (его понимает yt-dlp)
 fn write_cookies_txt(rows: &[CookieRow], path: &std::path::Path) -> std::io::Result<()> {
-    let mut out = String::from("# Netscape HTTP Cookie File\n# Сессия YouTube Music, сохранена приложением KURO\n");
+    let mut out = String::from(
+        "# Netscape HTTP Cookie File\n# Сессия YouTube Music, сохранена приложением KURO\n",
+    );
     for r in rows {
         let domain = if r.http_only {
             format!("#HttpOnly_{}", r.domain)
@@ -1312,7 +1348,9 @@ fn read_cookies_txt(path: &std::path::Path) -> Vec<CookieRow> {
 /// Вызывается при запуске приложения: если вход был раньше, аккаунт
 /// подхватывается сразу, без нового окна входа.
 pub fn restore_session(app: &AppHandle) {
-    let Some(path) = cookies_file_path(app) else { return };
+    let Some(path) = cookies_file_path(app) else {
+        return;
+    };
     let rows = read_cookies_txt(&path);
     if rows.is_empty() {
         return;
@@ -1381,7 +1419,10 @@ pub async fn ytmusic_set_cookies(app: AppHandle, cookies: String) -> Result<YtAc
         header.push(format!("{name}={value}"));
     }
     if !signed_in {
-        return Err("В строке нет cookie входа в Google (SID). Скопируй все cookie для music.youtube.com.".into());
+        return Err(
+            "В строке нет cookie входа в Google (SID). Скопируй все cookie для music.youtube.com."
+                .into(),
+        );
     }
 
     set_session(Some(Session {
@@ -1453,7 +1494,9 @@ pub async fn ytmusic_login(app: AppHandle) -> Result<(), String> {
                 let _ = handle.emit_to("main", "ytmusic-account", YtAccount::default());
                 return;
             }
-            let Some(w) = handle.get_webview_window("ytm-auth") else { return };
+            let Some(w) = handle.get_webview_window("ytm-auth") else {
+                return;
+            };
             // Страница могла не открыться — направим её ещё раз
             if let Ok(u) = w.url() {
                 if u.as_str() == "about:blank" {
@@ -1559,10 +1602,17 @@ pub struct YtLoginInfo {
 pub async fn ytmusic_login_info(app: AppHandle) -> YtLoginInfo {
     let connected = account_cell().lock().ok().and_then(|g| g.clone()).is_some();
     let Some(w) = app.get_webview_window("ytm-auth") else {
-        return YtLoginInfo { open: false, cookies: 0, session: false, connected };
+        return YtLoginInfo {
+            open: false,
+            cookies: 0,
+            session: false,
+            connected,
+        };
     };
     let (cookies, session) = tauri::async_runtime::spawn_blocking(move || {
-        let Ok(all) = w.cookies() else { return (0usize, false); };
+        let Ok(all) = w.cookies() else {
+            return (0usize, false);
+        };
         let mut session = false;
         for c in &all {
             let name = c.name();
@@ -1574,7 +1624,12 @@ pub async fn ytmusic_login_info(app: AppHandle) -> YtLoginInfo {
     })
     .await
     .unwrap_or((0, false));
-    YtLoginInfo { open: true, cookies, session, connected }
+    YtLoginInfo {
+        open: true,
+        cookies,
+        session,
+        connected,
+    }
 }
 
 fn set_account(a: Option<YtAccount>) {
@@ -1631,7 +1686,11 @@ pub async fn ytmusic_liked(_app: AppHandle, limit: Option<u32>) -> Result<Vec<Yt
             req = req.header("Authorization", auth);
         }
         let mut r = req
-            .send(serde_json::to_string(&payload).unwrap_or_default().as_bytes())
+            .send(
+                serde_json::to_string(&payload)
+                    .unwrap_or_default()
+                    .as_bytes(),
+            )
             .map_err(|e| format!("Сеть недоступна: {e}"))?;
         if !r.status().is_success() {
             return Err("YouTube Music не отдал список треков".into());
@@ -1779,7 +1838,11 @@ pub async fn ytmusic_like(_app: AppHandle, video_id: String, like: bool) -> Resu
         if session().is_none() {
             return Err("Сначала войдите в аккаунт YouTube Music".into());
         }
-        let path = if like { "like/like" } else { "like/removallike" };
+        let path = if like {
+            "like/like"
+        } else {
+            "like/removallike"
+        };
         let body = serde_json::json!({ "target": { "videoId": video_id } });
         let v = innertube(path, body)?;
         if let Some(msg) = v
@@ -1824,7 +1887,9 @@ fn ytdlp_stream(video_id: &str) -> Option<String> {
             args.extend(cookie_args.iter().cloned());
             args.push(url.clone());
 
-            let Ok(out) = Command::new(&args[0]).args(&args[1..]).output() else { continue };
+            let Ok(out) = Command::new(&args[0]).args(&args[1..]).output() else {
+                continue;
+            };
             if !out.status.success() {
                 continue;
             }
@@ -1964,13 +2029,23 @@ fn player_ok(video_id: &str) -> bool {
             .header("Cookie", cookie_header())
             .header("X-Youtube-Client-Name", id)
             .header("X-Youtube-Client-Version", version)
-            .send(serde_json::to_string(&payload).unwrap_or_default().as_bytes())
+            .send(
+                serde_json::to_string(&payload)
+                    .unwrap_or_default()
+                    .as_bytes(),
+            )
         else {
             continue;
         };
-        let Ok(text) = r.body_mut().read_to_string() else { continue };
-        let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
-        if v["playabilityStatus"]["status"].as_str() == Some("OK") && audio_url_from_player(&v).is_some() {
+        let Ok(text) = r.body_mut().read_to_string() else {
+            continue;
+        };
+        let Ok(v) = serde_json::from_str::<Value>(&text) else {
+            continue;
+        };
+        if v["playabilityStatus"]["status"].as_str() == Some("OK")
+            && audio_url_from_player(&v).is_some()
+        {
             return true;
         }
     }
@@ -1980,13 +2055,21 @@ fn player_ok(video_id: &str) -> bool {
 /// Проверяет, есть ли yt-dlp в системе
 #[tauri::command]
 pub fn yt_tools() -> YtTools {
-    YtTools { ytdlp: ytdlp_installed() }
+    YtTools {
+        ytdlp: ytdlp_installed(),
+    }
 }
 
 /// Ищет исполняемый файл в PATH
 fn in_path(name: &str) -> bool {
-    let Ok(path) = std::env::var("PATH") else { return false };
-    let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat", ""] } else { &[""] };
+    let Ok(path) = std::env::var("PATH") else {
+        return false;
+    };
+    let exts: &[&str] = if cfg!(windows) {
+        &[".exe", ".cmd", ".bat", ""]
+    } else {
+        &[""]
+    };
     for dir in path.split(';') {
         for ext in exts {
             let p = std::path::Path::new(dir).join(format!("{name}{ext}"));
@@ -2029,12 +2112,16 @@ mod tests {
     /// Готовый контекст не перетирается
     #[test]
     fn existing_context_is_kept() {
-        let payload = with_context(serde_json::json!({ "context": { "client": { "clientName": "ANDROID" } } }));
+        let payload = with_context(
+            serde_json::json!({ "context": { "client": { "clientName": "ANDROID" } } }),
+        );
         assert_eq!(payload["context"]["client"]["clientName"], "ANDROID");
     }
 
     fn runs(list: &[&str]) -> Vec<Value> {
-        list.iter().map(|s| serde_json::json!({ "text": s })).collect()
+        list.iter()
+            .map(|s| serde_json::json!({ "text": s }))
+            .collect()
     }
 
     /// Новый формат подписи: первым идёт вид записи, потом исполнитель
@@ -2051,7 +2138,13 @@ mod tests {
     #[test]
     fn parses_multiple_artists() {
         let (artist, _, _) = parse_subtitle(&runs(&[
-            "Композиция", " • ", "Daft Punk", ", ", "Pharrell Williams", " и ", "Nile Rodgers",
+            "Композиция",
+            " • ",
+            "Daft Punk",
+            ", ",
+            "Pharrell Williams",
+            " и ",
+            "Nile Rodgers",
         ]));
         assert_eq!(artist, "Daft Punk, Pharrell Williams и Nile Rodgers");
     }
@@ -2059,8 +2152,15 @@ mod tests {
     /// Альбом и длительность
     #[test]
     fn parses_album_and_duration() {
-        let (artist, album, duration) =
-            parse_subtitle(&runs(&["Композиция", " • ", "Daft Punk", " • ", "Discovery", " • ", "5:38"]));
+        let (artist, album, duration) = parse_subtitle(&runs(&[
+            "Композиция",
+            " • ",
+            "Daft Punk",
+            " • ",
+            "Discovery",
+            " • ",
+            "5:38",
+        ]));
         assert_eq!(artist, "Daft Punk");
         assert_eq!(album, "Discovery");
         assert_eq!(duration, 338.0);
@@ -2097,7 +2197,10 @@ mod tests {
             Some("Daft Punk")
         );
         // если в подписи нет разделителя — исполнителя не выдумываем
-        assert_eq!(artist_from_overlay(&item, "Другое").as_deref(), Some("Daft Punk"));
+        assert_eq!(
+            artist_from_overlay(&item, "Другое").as_deref(),
+            Some("Daft Punk")
+        );
     }
 
     /// Подпись может повторять название сокращённо — исполнитель всё равно найдётся
@@ -2109,7 +2212,11 @@ mod tests {
             } } } }
         });
         assert_eq!(
-            artist_from_overlay(&item, "Lose Yourself to Dance (Drumless Edition) (feat. Pharrell Williams)").as_deref(),
+            artist_from_overlay(
+                &item,
+                "Lose Yourself to Dance (Drumless Edition) (feat. Pharrell Williams)"
+            )
+            .as_deref(),
             Some("Daft Punk")
         );
     }
@@ -2130,7 +2237,10 @@ mod tests {
     fn unescapes_js_literal() {
         assert_eq!(unescape_js_literal(r#"{"a":"b"}"#), r#"{"a":"b"}"#);
         assert_eq!(unescape_js_literal(r#"\x7b\x22a\x22\x7d"#), r#"{"a"}"#);
-        assert_eq!(unescape_js_literal(r#"\u041f\u0440\u0438\u0432\u0435\u0442"#), "Привет");
+        assert_eq!(
+            unescape_js_literal(r#"\u041f\u0440\u0438\u0432\u0435\u0442"#),
+            "Привет"
+        );
         assert_eq!(unescape_js_literal(r#"a\/b"#), "a/b");
         assert_eq!(unescape_js_literal(r#"q\'q"#), "q'q");
         assert_eq!(unescape_js_literal(r#"n\nt"#), "n\nt");
@@ -2178,9 +2288,11 @@ mod tests {
 
     /// Идентификатор трека берётся из разных мест ответа
     #[test]
-    fn finds_video_id_in_variants() {        let a = serde_json::json!({ "playlistItemData": { "videoId": "AAA" } });
+    fn finds_video_id_in_variants() {
+        let a = serde_json::json!({ "playlistItemData": { "videoId": "AAA" } });
         assert_eq!(item_video_id(&a).as_deref(), Some("AAA"));
-        let b = serde_json::json!({ "navigationEndpoint": { "watchEndpoint": { "videoId": "BBB" } } });
+        let b =
+            serde_json::json!({ "navigationEndpoint": { "watchEndpoint": { "videoId": "BBB" } } });
         assert_eq!(item_video_id(&b).as_deref(), Some("BBB"));
         let c = serde_json::json!({ "flexColumns": [] });
         assert_eq!(item_video_id(&c), None);
@@ -2191,8 +2303,14 @@ mod tests {
     fn player_clients_are_complete() {
         for (name, version, id) in PLAYER_CLIENTS {
             assert!(!name.is_empty());
-            assert!(version.contains('.'), "версия должна быть похожа на дату: {version}");
-            assert!(id.parse::<u32>().is_ok(), "код клиента должен быть числом: {id}");
+            assert!(
+                version.contains('.'),
+                "версия должна быть похожа на дату: {version}"
+            );
+            assert!(
+                id.parse::<u32>().is_ok(),
+                "код клиента должен быть числом: {id}"
+            );
         }
     }
 
@@ -2218,7 +2336,10 @@ mod tests {
         let html = r#"var ytInitialPlayerResponse = {"playabilityStatus":{"status":"OK"},"streamingData":{"adaptiveFormats":[{"mimeType":"audio/mp4","bitrate":130000,"url":"https://x/a.m4a"}]}};var other=1;"#;
         let v = player_response_from_html(html).expect("ответ должен найтись");
         assert_eq!(v["playabilityStatus"]["status"], "OK");
-        assert_eq!(audio_url_from_player(&v).as_deref(), Some("https://x/a.m4a"));
+        assert_eq!(
+            audio_url_from_player(&v).as_deref(),
+            Some("https://x/a.m4a")
+        );
     }
 
     /// Из форматов выбирается аудио, а не видео
@@ -2232,7 +2353,10 @@ mod tests {
                 ]
             }
         });
-        assert_eq!(audio_url_from_player(&v).as_deref(), Some("https://x/a.m4a"));
+        assert_eq!(
+            audio_url_from_player(&v).as_deref(),
+            Some("https://x/a.m4a")
+        );
     }
 
     /// Формат с зашифрованной подписью не берётся: без браузера он не поедет
@@ -2276,7 +2400,8 @@ mod tests {
 
     /// Собираются все элементы ответа с нужным именем
     #[test]
-    fn collects_named_items() {        let v = serde_json::json!({
+    fn collects_named_items() {
+        let v = serde_json::json!({
             "contents": [
                 { "videoRenderer": { "videoId": "AAA" } },
                 { "videoRenderer": { "videoId": "BBB" } },
@@ -2295,10 +2420,7 @@ mod tests {
     fn live_youtube_search() {
         let tracks = youtube_search("daft punk", 5).expect("поиск должен что-то найти");
         for t in &tracks {
-            println!(
-                "{} | {} | {} c | {}",
-                t.title, t.artist, t.duration, t.id
-            );
+            println!("{} | {} | {} c | {}", t.title, t.artist, t.duration, t.id);
         }
         assert!(!tracks.is_empty());
     }
@@ -2333,9 +2455,15 @@ mod tests {
         write_cookies_txt(&rows, &path).expect("файл должен записаться");
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         let _ = std::fs::remove_file(&path);
-        assert!(text.contains("#HttpOnly_.youtube.com\tTRUE\tTRUE\t"), "нет строки с cookie: {text}");
+        assert!(
+            text.contains("#HttpOnly_.youtube.com\tTRUE\tTRUE\t"),
+            "нет строки с cookie: {text}"
+        );
         assert!(text.contains("\tSID\tabc"), "нет пары имя-значение: {text}");
-        assert!(text.contains(".google.com\tTRUE\tFALSE\t"), "нет обычной cookie: {text}");
+        assert!(
+            text.contains(".google.com\tTRUE\tFALSE\t"),
+            "нет обычной cookie: {text}"
+        );
     }
 
     /// Имя аккаунта ищется в любом месте ответа
@@ -2344,8 +2472,14 @@ mod tests {
         let v = serde_json::json!({
             "accountInfo": { "email": "user@example.com", "nested": { "accountName": "Пользователь" } }
         });
-        assert_eq!(find_text(&v, &["accountName"]).as_deref(), Some("Пользователь"));
-        assert_eq!(find_text(&v, &["email"]).as_deref(), Some("user@example.com"));
+        assert_eq!(
+            find_text(&v, &["accountName"]).as_deref(),
+            Some("Пользователь")
+        );
+        assert_eq!(
+            find_text(&v, &["email"]).as_deref(),
+            Some("user@example.com")
+        );
         assert!(find_text(&v, &["missing"]).is_none());
     }
 
@@ -2390,7 +2524,10 @@ mod tests {
         assert!(a.starts_with("SAPISIDHASH "), "неверный вид подписи: {a}");
         assert!(a.contains('_'), "в подписи нет разделителя: {a}");
         set_session(None);
-        assert!(sapisid_auth().is_none(), "без сессии подписи быть не должно");
+        assert!(
+            sapisid_auth().is_none(),
+            "без сессии подписи быть не должно"
+        );
     }
 
     /// Плейлист собирается из узла сетки

@@ -38,8 +38,7 @@ pub struct SpotifyToken {
     pub expires_at: u64,
 }
 
-impl SpotifyToken {
-}
+impl SpotifyToken {}
 
 /// Данные входа и незавершённый обмен кода
 #[derive(Default)]
@@ -147,7 +146,11 @@ fn client_id(app: &AppHandle) -> String {
 /// Свой client_id Spotify (пустая строка — вернуть встроенный)
 #[tauri::command]
 pub fn spotify_set_client_id(app: AppHandle, client_id: String) {
-    let value = if client_id.trim().is_empty() { None } else { Some(client_id.trim().to_string()) };
+    let value = if client_id.trim().is_empty() {
+        None
+    } else {
+        Some(client_id.trim().to_string())
+    };
     if let Ok(mut c) = app.state::<SpotifyState>().client_id.lock() {
         *c = value;
     }
@@ -231,7 +234,10 @@ fn probe_login_page(url: &str) -> PageCheck {
     let agent = agent();
     let mut resp = match agent
         .get(url)
-        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/157.0.0.0 Safari/537.36")
+        .header(
+            "User-Agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/157.0.0.0 Safari/537.36",
+        )
         .call()
     {
         Ok(r) => r,
@@ -376,7 +382,11 @@ fn access_token(app: &AppHandle) -> Result<String, String> {
     let new_refresh = v["refresh_token"].as_str().unwrap_or("").to_string();
     let refreshed = SpotifyToken {
         access_token: new_access.clone(),
-        refresh_token: if new_refresh.is_empty() { snap.refresh_token.clone() } else { new_refresh },
+        refresh_token: if new_refresh.is_empty() {
+            snap.refresh_token.clone()
+        } else {
+            new_refresh
+        },
         expires_at: now_secs() + expires_in,
     };
     app.state::<SpotifyState>()
@@ -411,7 +421,12 @@ fn api_get(app: &AppHandle, path: &str) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|e| e.to_string())
 }
 
-fn api_send(app: &AppHandle, method: &str, path: &str, body: Option<&str>) -> Result<Value, String> {
+fn api_send(
+    app: &AppHandle,
+    method: &str,
+    path: &str,
+    body: Option<&str>,
+) -> Result<Value, String> {
     let token = access_token(app)?;
     let agent = agent();
     let url = format!("{API}{path}");
@@ -419,7 +434,10 @@ fn api_send(app: &AppHandle, method: &str, path: &str, body: Option<&str>) -> Re
     let payload = body.unwrap_or("{}").as_bytes().to_vec();
     let resp = match method {
         "PUT" => agent.put(&url).header("Authorization", &auth).send(payload),
-        "POST" => agent.post(&url).header("Authorization", &auth).send(payload),
+        "POST" => agent
+            .post(&url)
+            .header("Authorization", &auth)
+            .send(payload),
         "DELETE" => agent.delete(&url).header("Authorization", &auth).call(),
         _ => return Err(format!("Неподдерживаемый метод {method}")),
     };
@@ -573,7 +591,9 @@ fn prepare_login(app: &AppHandle) -> Result<String, String> {
 pub async fn spotify_login(app: AppHandle) -> Result<(), String> {
     let url = prepare_login(&app)?;
     use tauri_plugin_opener::OpenerExt;
-    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 /// Открывает окно входа Spotify внутри плеера
@@ -673,7 +693,10 @@ pub async fn spotify_login_window(app: AppHandle) -> Result<(), String> {
 #[cfg(not(desktop))]
 #[tauri::command]
 pub async fn spotify_login_window(_app: AppHandle) -> Result<(), String> {
-    Err("На телефоне вход в Spotify идёт через браузер: откройте ссылку и вставьте адрес с кодом".into())
+    Err(
+        "На телефоне вход в Spotify идёт через браузер: откройте ссылку и вставьте адрес с кодом"
+            .into(),
+    )
 }
 
 /// Ссылка для входа вручную: когда страница входа недоступна из этой сети,
@@ -711,7 +734,10 @@ pub fn spotify_manual_url(app: AppHandle) -> Result<ManualLogin, String> {
 
 /// Завершает ручной вход: пользователь приносит адрес с кодом
 #[tauri::command]
-pub async fn spotify_manual_finish(app: AppHandle, redirect_url: String) -> Result<SpotifyToken, String> {
+pub async fn spotify_manual_finish(
+    app: AppHandle,
+    redirect_url: String,
+) -> Result<SpotifyToken, String> {
     let code = form_urlencoded::parse(redirect_url.as_bytes())
         .find(|(k, _)| k == "code")
         .map(|(_, v)| v.into_owned());
@@ -727,7 +753,11 @@ pub async fn spotify_manual_finish(app: AppHandle, redirect_url: String) -> Resu
 }
 
 /// Меняет код на токен
-async fn exchange_code(app: &AppHandle, code: String, state: Option<String>) -> Result<SpotifyToken, String> {
+async fn exchange_code(
+    app: &AppHandle,
+    code: String,
+    state: Option<String>,
+) -> Result<SpotifyToken, String> {
     let (verifier, expected_state) = app
         .state::<SpotifyState>()
         .pending
@@ -764,7 +794,11 @@ async fn exchange_code(app: &AppHandle, code: String, state: Option<String>) -> 
     let access = v["access_token"].as_str().unwrap_or("").to_string();
     let refresh = v["refresh_token"].as_str().unwrap_or("").to_string();
     let expires_in = v["expires_in"].as_u64().unwrap_or(3600);
-    let fresh = SpotifyToken { access_token: access, refresh_token: refresh, expires_at: now_secs() + expires_in };
+    let fresh = SpotifyToken {
+        access_token: access,
+        refresh_token: refresh,
+        expires_at: now_secs() + expires_in,
+    };
     app.state::<SpotifyState>()
         .token
         .lock()
@@ -829,7 +863,8 @@ pub fn spotify_auth_info(app: AppHandle) -> SpotifyAuthInfo {
 
 /// Выход из аккаунта
 #[tauri::command]
-pub fn spotify_logout(app: AppHandle) {    if let Ok(mut t) = app.state::<SpotifyState>().token.lock() {
+pub fn spotify_logout(app: AppHandle) {
+    if let Ok(mut t) = app.state::<SpotifyState>().token.lock() {
         *t = SpotifyToken::default();
     }
     if let Ok(mut p) = app.state::<SpotifyState>().pending.lock() {
@@ -847,7 +882,11 @@ pub async fn spotify_me(app: AppHandle) -> Result<SpotifyAccount, String> {
             name: v["display_name"].as_str().unwrap_or("").to_string(),
             email: v["email"].as_str().unwrap_or("").to_string(),
             product: v["product"].as_str().unwrap_or("free").to_string(),
-            image: v["images"].as_array().and_then(|a| a.first()).and_then(|i| i["url"].as_str()).map(String::from),
+            image: v["images"]
+                .as_array()
+                .and_then(|a| a.first())
+                .and_then(|i| i["url"].as_str())
+                .map(String::from),
         })
     })
     .await
@@ -860,10 +899,19 @@ fn to_track(item: &Value) -> Option<SpotifyTrack> {
     let id = t["id"].as_str()?.to_string();
     let artist = t["artists"]
         .as_array()
-        .map(|a| a.iter().filter_map(|x| x["name"].as_str()).collect::<Vec<_>>().join(", "))
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x["name"].as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
         .unwrap_or_default();
     let album = t["album"]["name"].as_str().unwrap_or("").to_string();
-    let cover = t["album"]["images"].as_array().and_then(|a| a.first()).and_then(|i| i["url"].as_str()).map(String::from);
+    let cover = t["album"]["images"]
+        .as_array()
+        .and_then(|a| a.first())
+        .and_then(|i| i["url"].as_str())
+        .map(String::from);
     let preview = t["preview_url"].as_str().map(String::from);
     Some(SpotifyTrack {
         id,
@@ -894,7 +942,8 @@ pub async fn spotify_library(app: AppHandle) -> Result<Vec<SpotifyTrack>, String
             if !r.status().is_success() {
                 break;
             }
-            let v: Value = serde_json::from_str(&r.body_mut().read_to_string().unwrap_or_default()).unwrap_or(Value::Null);
+            let v: Value = serde_json::from_str(&r.body_mut().read_to_string().unwrap_or_default())
+                .unwrap_or(Value::Null);
             let items = v["items"].as_array().cloned().unwrap_or_default();
             if items.is_empty() {
                 break;
@@ -928,9 +977,16 @@ pub async fn spotify_playlists(app: AppHandle) -> Result<Vec<SpotifyPlaylist>, S
                 Some(SpotifyPlaylist {
                     id: p["id"].as_str()?.to_string(),
                     name: p["name"].as_str().unwrap_or("").to_string(),
-                    owner: p["owner"]["display_name"].as_str().unwrap_or("").to_string(),
+                    owner: p["owner"]["display_name"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_string(),
                     tracks: p["tracks"]["total"].as_u64().unwrap_or(0) as u32,
-                    image: p["images"].as_array().and_then(|a| a.first()).and_then(|i| i["url"].as_str()).map(String::from),
+                    image: p["images"]
+                        .as_array()
+                        .and_then(|a| a.first())
+                        .and_then(|i| i["url"].as_str())
+                        .map(String::from),
                 })
             })
             .collect())
@@ -941,7 +997,10 @@ pub async fn spotify_playlists(app: AppHandle) -> Result<Vec<SpotifyPlaylist>, S
 
 /// Треки плейлиста
 #[tauri::command]
-pub async fn spotify_playlist_tracks(app: AppHandle, id: String) -> Result<Vec<SpotifyTrack>, String> {
+pub async fn spotify_playlist_tracks(
+    app: AppHandle,
+    id: String,
+) -> Result<Vec<SpotifyTrack>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let v = api_get(&app, &format!("/playlists/{id}/tracks?limit=100"))?;
         let items = v["items"].as_array().cloned().unwrap_or_default();
@@ -1052,7 +1111,10 @@ pub async fn spotify_recommend(
         if seed_artists.is_empty() && seed_genres.is_empty() {
             return Ok(Vec::new());
         }
-        let v = api_get(&app, &recommendation_path(&seed_artists, &seed_genres, limit))?;
+        let v = api_get(
+            &app,
+            &recommendation_path(&seed_artists, &seed_genres, limit),
+        )?;
         let items = v["tracks"].as_array().cloned().unwrap_or_default();
         Ok(items.iter().filter_map(to_track).collect())
     })
@@ -1101,16 +1163,26 @@ fn track_uri(app: &AppHandle, id: &str) -> Result<String, String> {
 
 /// Создать плейлист
 #[tauri::command]
-pub async fn spotify_create_playlist(app: AppHandle, name: String) -> Result<SpotifyPlaylist, String> {
+pub async fn spotify_create_playlist(
+    app: AppHandle,
+    name: String,
+) -> Result<SpotifyPlaylist, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let body = format!("{{\"name\":\"{}\"}}", name.replace('"', "'"));
         let v = api_send(&app, "POST", "/me/playlists", Some(&body))?;
         Ok(SpotifyPlaylist {
             id: v["id"].as_str().unwrap_or("").to_string(),
             name: v["name"].as_str().unwrap_or(&name).to_string(),
-            owner: v["owner"]["display_name"].as_str().unwrap_or("").to_string(),
+            owner: v["owner"]["display_name"]
+                .as_str()
+                .unwrap_or("")
+                .to_string(),
             tracks: 0,
-            image: v["images"].as_array().and_then(|a| a.first()).and_then(|i| i["url"].as_str()).map(String::from),
+            image: v["images"]
+                .as_array()
+                .and_then(|a| a.first())
+                .and_then(|i| i["url"].as_str())
+                .map(String::from),
         })
     })
     .await
@@ -1119,7 +1191,11 @@ pub async fn spotify_create_playlist(app: AppHandle, name: String) -> Result<Spo
 
 /// Переименовать плейлист
 #[tauri::command]
-pub async fn spotify_rename_playlist(app: AppHandle, id: String, name: String) -> Result<(), String> {
+pub async fn spotify_rename_playlist(
+    app: AppHandle,
+    id: String,
+    name: String,
+) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let body = format!("{{\"name\":\"{}\"}}", name.replace('"', "'"));
         api_send(&app, "PUT", &format!("/playlists/{id}"), Some(&body)).map(|_| ())
@@ -1140,12 +1216,26 @@ pub async fn spotify_delete_playlist(app: AppHandle, id: String) -> Result<(), S
 
 /// Добавить треки в плейлист
 #[tauri::command]
-pub async fn spotify_add_to_playlist(app: AppHandle, id: String, track_ids: Vec<String>) -> Result<(), String> {
+pub async fn spotify_add_to_playlist(
+    app: AppHandle,
+    id: String,
+    track_ids: Vec<String>,
+) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let uris = track_uris(&app, &track_ids)?;
-        let list = uris.iter().map(|u| format!("\"{u}\"")).collect::<Vec<_>>().join(",");
+        let list = uris
+            .iter()
+            .map(|u| format!("\"{u}\""))
+            .collect::<Vec<_>>()
+            .join(",");
         let body = format!("{{\"uris\":[{list}]}}");
-        api_send(&app, "POST", &format!("/playlists/{id}/tracks"), Some(&body)).map(|_| ())
+        api_send(
+            &app,
+            "POST",
+            &format!("/playlists/{id}/tracks"),
+            Some(&body),
+        )
+        .map(|_| ())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1153,12 +1243,22 @@ pub async fn spotify_add_to_playlist(app: AppHandle, id: String, track_ids: Vec<
 
 /// Убрать треки из плейлиста (Spotify принимает список uri в адресе)
 #[tauri::command]
-pub async fn spotify_remove_from_playlist(app: AppHandle, id: String, track_ids: Vec<String>) -> Result<(), String> {
+pub async fn spotify_remove_from_playlist(
+    app: AppHandle,
+    id: String,
+    track_ids: Vec<String>,
+) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let uris = track_uris(&app, &track_ids)?;
         let list = uris.join(",");
         let enc = form_urlencoded::byte_serialize(list.as_bytes()).collect::<String>();
-        api_send(&app, "DELETE", &format!("/playlists/{id}/tracks?tracks={enc}"), None).map(|_| ())
+        api_send(
+            &app,
+            "DELETE",
+            &format!("/playlists/{id}/tracks?tracks={enc}"),
+            None,
+        )
+        .map(|_| ())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1245,7 +1345,10 @@ mod tests {
     /// Ошибка обмена кода на токен объясняет блокировку адреса
     #[test]
     fn blocked_token_error_mentions_vpn() {
-        let e = token_error("Your client does not have permission to get URL /api/token", 403);
+        let e = token_error(
+            "Your client does not have permission to get URL /api/token",
+            403,
+        );
         assert!(e.contains("VPN"), "{e}");
         assert!(e.contains("403"), "{e}");
     }

@@ -35,7 +35,12 @@ impl Lyrics {
 
     /// Пустой ответ: текста нет ни в одном источнике
     fn empty(tried: Vec<String>) -> Self {
-        Lyrics { synced: None, plain: None, source: String::new(), tried }
+        Lyrics {
+            synced: None,
+            plain: None,
+            source: String::new(),
+            tried,
+        }
     }
 }
 
@@ -59,7 +64,10 @@ fn non_empty(s: Option<String>) -> Option<String> {
 }
 
 fn looks_synced(s: &str) -> bool {
-    s.lines().filter(|l| l.trim_start().starts_with('[') && l.contains(':')).count() >= 3
+    s.lines()
+        .filter(|l| l.trim_start().starts_with('[') && l.contains(':'))
+        .count()
+        >= 3
 }
 
 /// Файл с тем же именем и расширением .lrc рядом с песней
@@ -82,9 +90,19 @@ fn embedded(path: &str) -> Option<Lyrics> {
             if let Some(text) = non_empty(tag.get_string(key).map(String::from)) {
                 let src = "Теги файла".to_string();
                 return Some(if looks_synced(&text) {
-                    Lyrics { synced: Some(text), plain: None, source: src.clone(), tried: vec![src] }
+                    Lyrics {
+                        synced: Some(text),
+                        plain: None,
+                        source: src.clone(),
+                        tried: vec![src],
+                    }
                 } else {
-                    Lyrics { synced: None, plain: Some(text), source: src.clone(), tried: vec![src] }
+                    Lyrics {
+                        synced: None,
+                        plain: Some(text),
+                        source: src.clone(),
+                        tried: vec![src],
+                    }
                 });
             }
         }
@@ -142,12 +160,22 @@ fn curl_get(url: &str) -> Option<String> {
 
 /// Нормализованное имя для сравнения: только буквы и цифры, в нижнем регистре
 fn norm(s: &str) -> String {
-    s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
+    s.to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect()
 }
 
 /// Убирает из названия «(feat. …)», «- Remastered» и прочее
 fn clean_title(title: &str) -> &str {
-    title.split(" (").next().unwrap_or(title).split(" - ").next().unwrap_or(title).trim()
+    title
+        .split(" (")
+        .next()
+        .unwrap_or(title)
+        .split(" - ")
+        .next()
+        .unwrap_or(title)
+        .trim()
 }
 
 // ---------------- LRCLIB ----------------
@@ -171,11 +199,20 @@ fn lrclib(q: &LyricsQuery) -> Option<Lyrics> {
     let pick = |v: &serde_json::Value| -> Option<Lyrics> {
         let synced = non_empty(v["syncedLyrics"].as_str().map(String::from));
         let plain = non_empty(v["plainLyrics"].as_str().map(String::from));
-        let l = Lyrics { synced, plain, source: "LRCLIB".into(), tried: vec!["LRCLIB".into()] };
+        let l = Lyrics {
+            synced,
+            plain,
+            source: "LRCLIB".into(),
+            tried: vec!["LRCLIB".into()],
+        };
         l.found().then_some(l)
     };
     // Точный запрос по исполнителю, названию и длительности
-    let mut url = format!("https://lrclib.net/api/get?artist_name={}&track_name={}", enc(artist), enc(&q.title));
+    let mut url = format!(
+        "https://lrclib.net/api/get?artist_name={}&track_name={}",
+        enc(artist),
+        enc(&q.title)
+    );
     if !q.album.is_empty() {
         url += &format!("&album_name={}", enc(&q.album));
     }
@@ -186,10 +223,15 @@ fn lrclib(q: &LyricsQuery) -> Option<Lyrics> {
         return Some(l);
     }
     // Поиск: берём первый результат с текстом, близкий по длительности
-    let res = get(format!("https://lrclib.net/api/search?q={}", enc(&format!("{artist} {}", q.title))))?;
+    let res = get(format!(
+        "https://lrclib.net/api/search?q={}",
+        enc(&format!("{artist} {}", q.title))
+    ))?;
     res.as_array()?
         .iter()
-        .filter(|v| q.duration <= 0.0 || (v["duration"].as_f64().unwrap_or(0.0) - q.duration).abs() < 8.0)
+        .filter(|v| {
+            q.duration <= 0.0 || (v["duration"].as_f64().unwrap_or(0.0) - q.duration).abs() < 8.0
+        })
         .find_map(pick)
 }
 
@@ -207,7 +249,12 @@ fn lyrics_ovh(q: &LyricsQuery) -> Option<Lyrics> {
     let url = format!("https://api.lyrics.ovh/v1/{}/{}", enc(artist), enc(title));
     let v = get_json(&agent, &url, "MyPlayer/1.0 (desktop music player)")?;
     let text = non_empty(v["lyrics"].as_str().map(String::from))?;
-    Some(Lyrics { synced: None, plain: Some(text), source: "Lyrics.ovh".into(), tried: vec!["Lyrics.ovh".into()] })
+    Some(Lyrics {
+        synced: None,
+        plain: Some(text),
+        source: "Lyrics.ovh".into(),
+        tried: vec!["Lyrics.ovh".into()],
+    })
 }
 
 // ---------------- Genius ----------------
@@ -217,7 +264,9 @@ const BROWSER_UA: &str =
 
 /// Genius: поиск песни и разбор текста со страницы
 pub fn genius(q: &LyricsQuery) -> Option<Lyrics> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| genius_inner(q))).ok().flatten()
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| genius_inner(q)))
+        .ok()
+        .flatten()
 }
 
 fn genius_inner(q: &LyricsQuery) -> Option<Lyrics> {
@@ -232,13 +281,22 @@ fn genius_inner(q: &LyricsQuery) -> Option<Lyrics> {
             .call()
             .ok()
             .filter(|r| r.status().is_success())
-            .and_then(|mut r| r.body_mut().with_config().limit(8 * 1024 * 1024).read_to_string().ok());
+            .and_then(|mut r| {
+                r.body_mut()
+                    .with_config()
+                    .limit(8 * 1024 * 1024)
+                    .read_to_string()
+                    .ok()
+            });
         direct.or_else(|| curl_get(url))
     };
     let artist = q.artist.split(',').next().unwrap_or("").trim();
     let title = clean_title(&q.title);
-    let enc: String = form_urlencoded::byte_serialize(format!("{artist} {title}").as_bytes()).collect();
-    let body = fetch(&format!("https://genius.com/api/search/multi?per_page=5&q={enc}"))?;
+    let enc: String =
+        form_urlencoded::byte_serialize(format!("{artist} {title}").as_bytes()).collect();
+    let body = fetch(&format!(
+        "https://genius.com/api/search/multi?per_page=5&q={enc}"
+    ))?;
     let v: serde_json::Value = serde_json::from_str(&body).ok()?;
     let (na, nt) = (norm(artist), norm(title));
     let mut url = None;
@@ -263,7 +321,12 @@ fn genius_inner(q: &LyricsQuery) -> Option<Lyrics> {
     }
     let page = fetch(&url?)?;
     let text = extract_genius(&page)?;
-    Some(Lyrics { synced: None, plain: Some(text), source: "Genius".into(), tried: vec!["Genius".into()] })
+    Some(Lyrics {
+        synced: None,
+        plain: Some(text),
+        source: "Genius".into(),
+        tried: vec!["Genius".into()],
+    })
 }
 
 /// Достаёт текст из блоков data-lyrics-container="true"
@@ -322,7 +385,9 @@ fn html_to_text(h: &str) -> String {
         if skip_depth == 0 {
             s.push_str(&rest[..lt]);
         }
-        let Some(gt) = rest[lt..].find('>') else { break };
+        let Some(gt) = rest[lt..].find('>') else {
+            break;
+        };
         let tag = &rest[lt..lt + gt + 1];
         let closing = tag.starts_with("</");
         let self_closing = tag.ends_with("/>");
@@ -365,7 +430,9 @@ fn decode_entities(s: &str) -> String {
             "quot" => Some('"'),
             "apos" => Some('\''),
             "nbsp" => Some(' '),
-            _ if ent.starts_with("#x") => u32::from_str_radix(&ent[2..], 16).ok().and_then(char::from_u32),
+            _ if ent.starts_with("#x") => u32::from_str_radix(&ent[2..], 16)
+                .ok()
+                .and_then(char::from_u32),
             _ if ent.starts_with('#') => ent[1..].parse().ok().and_then(char::from_u32),
             _ => None,
         };
@@ -500,7 +567,10 @@ mod tests {
             source: None,
         };
         let l = super::lrclib(&q).expect("LRCLIB должен ответить");
-        assert!(l.synced.is_some(), "LRCLIB обычно отдаёт текст с метками времени");
+        assert!(
+            l.synced.is_some(),
+            "LRCLIB обычно отдаёт текст с метками времени"
+        );
         assert_eq!(l.source, "LRCLIB");
 
         // Lyrics.ovh бывает недоступен из некоторых сетей — тогда проверку пропускаем
@@ -537,7 +607,9 @@ mod tests {
                 assert!(!text.trim().is_empty(), "Genius вернул пустой текст");
                 println!("Genius отдал {} строк", text.lines().count());
             }
-            None => println!("Genius сейчас недоступен (Cloudflare) — цепочка продолжит по другим источникам"),
+            None => println!(
+                "Genius сейчас недоступен (Cloudflare) — цепочка продолжит по другим источникам"
+            ),
         }
     }
 }

@@ -167,7 +167,7 @@ jobs:
       - name: Сборка APK
         if: steps.keystore.outputs.has_keystore == 'true'
         working-directory: apk
-        run: npm run tauri -- android build -- --apk
+        run: npm run tauri -- android build --apk
 
       - name: Подпись APK
         if: steps.keystore.outputs.has_keystore == 'true'
@@ -265,8 +265,20 @@ jobs:
           if [ -f release-notes.md ]; then
             NOTES="$(cat release-notes.md)"
           fi
+          if [ -z "$NOTES" ]; then
+            NOTES="Сборка $TAG. Подробности — в CHANGELOG.md."
+          fi
+
+          # gh не принимает папки — собираем список файлов поштучно.
+          mapfile -t files < <(find dist -type f | sort)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "В папке dist нет файлов" >&2
+            exit 1
+          fi
+          printf 'Загружаем: %s\n' "${files[@]}"
+
           gh release create "$TAG" \
             --title "KURO $TAG" \
             --notes "$NOTES" \
             $VERIFY \
-            dist/*
+            "${files[@]}"

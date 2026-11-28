@@ -82,7 +82,9 @@ fn open_url(app: AppHandle, url: String) -> Result<(), String> {
         return Err("Нужна ссылка http(s)".into());
     }
     use tauri_plugin_opener::OpenerExt;
-    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 /// Настройка ядра — одинаковая для компьютера и телефона.
@@ -175,7 +177,8 @@ pub fn configure(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
 
                 // Значок в трее: плеер продолжает играть, когда окно закрыто
                 let show_i = MenuItem::with_id(app, "show", "Открыть KURO", true, None::<&str>)?;
-                let widget_i = MenuItem::with_id(app, "widget", "Показать/скрыть виджет", true, None::<&str>)?;
+                let widget_i =
+                    MenuItem::with_id(app, "widget", "Показать/скрыть виджет", true, None::<&str>)?;
                 let quit_i = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
                 let menu = Menu::with_items(app, &[&show_i, &widget_i, &quit_i])?;
 

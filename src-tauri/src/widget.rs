@@ -77,7 +77,12 @@ impl Rect {
         p.x >= self.x && p.x <= self.x + self.w && p.y >= self.y && p.y <= self.y + self.h
     }
     fn grow(&self, d: f64) -> Rect {
-        Rect { x: self.x - d, y: self.y - d, w: self.w + 2.0 * d, h: self.h + 2.0 * d }
+        Rect {
+            x: self.x - d,
+            y: self.y - d,
+            w: self.w + 2.0 * d,
+            h: self.h + 2.0 * d,
+        }
     }
 }
 
@@ -95,7 +100,10 @@ fn config(app: &AppHandle) -> WidgetConfig {
 }
 
 fn monitor(w: &WebviewWindow) -> Option<tauri::Monitor> {
-    w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten())
+    w.current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| w.primary_monitor().ok().flatten())
 }
 
 /// Где должен стоять виджет (в физических пикселях экрана)
@@ -106,7 +114,12 @@ fn target_rect(w: &WebviewWindow, cfg: &WidgetConfig) -> Option<Rect> {
     let wh = cfg.height * scale;
     if cfg.corner == "free" {
         let p = w.outer_position().ok()?;
-        return Some(Rect { x: p.x as f64, y: p.y as f64, w: ww, h: wh });
+        return Some(Rect {
+            x: p.x as f64,
+            y: p.y as f64,
+            w: ww,
+            h: wh,
+        });
     }
     let area = m.work_area();
     let (ax, ay) = (area.position.x as f64, area.position.y as f64);
@@ -120,7 +133,12 @@ fn target_rect(w: &WebviewWindow, cfg: &WidgetConfig) -> Option<Rect> {
         "bottom-center" => (ax + (aw - ww) / 2.0, ay + ah - wh - mg),
         _ => (ax + aw - ww - mg, ay + ah - wh - mg),
     };
-    Some(Rect { x: x.round(), y: y.round(), w: ww, h: wh })
+    Some(Rect {
+        x: x.round(),
+        y: y.round(),
+        w: ww,
+        h: wh,
+    })
 }
 
 /// Зона, наведение на которую показывает спрятанный виджет
@@ -134,16 +152,46 @@ fn trigger_zone(w: &WebviewWindow, cfg: &WidgetConfig) -> Option<Rect> {
             let s = 6.0 * m.scale_factor(); // толщина «горячей» полосы
             let strip = 160.0 * m.scale_factor();
             Some(match cfg.corner.as_str() {
-                "top-left" => Rect { x: mx, y: my, w: s, h: s },
-                "top-right" => Rect { x: mx + mw - s, y: my, w: s, h: s },
-                "bottom-left" => Rect { x: mx, y: my + mh - s, w: s, h: s },
-                "top-center" => Rect { x: mx + (mw - strip) / 2.0, y: my, w: strip, h: s },
-                "bottom-center" => Rect { x: mx + (mw - strip) / 2.0, y: my + mh - s, w: strip, h: s },
+                "top-left" => Rect {
+                    x: mx,
+                    y: my,
+                    w: s,
+                    h: s,
+                },
+                "top-right" => Rect {
+                    x: mx + mw - s,
+                    y: my,
+                    w: s,
+                    h: s,
+                },
+                "bottom-left" => Rect {
+                    x: mx,
+                    y: my + mh - s,
+                    w: s,
+                    h: s,
+                },
+                "top-center" => Rect {
+                    x: mx + (mw - strip) / 2.0,
+                    y: my,
+                    w: strip,
+                    h: s,
+                },
+                "bottom-center" => Rect {
+                    x: mx + (mw - strip) / 2.0,
+                    y: my + mh - s,
+                    w: strip,
+                    h: s,
+                },
                 // Правый нижний угол занят кнопкой «Свернуть всё», поэтому полоса у правого края над панелью задач
                 _ => {
                     let a = m.work_area();
                     let bottom = (a.position.y as f64) + (a.size.height as f64);
-                    Rect { x: mx + mw - s, y: bottom - strip, w: s, h: strip }
+                    Rect {
+                        x: mx + mw - s,
+                        y: bottom - strip,
+                        w: s,
+                        h: strip,
+                    }
                 }
             })
         }
@@ -174,7 +222,11 @@ fn show_with(app: &AppHandle, reason: &'static str) {
         place(&w, &cfg);
         let _ = w.show();
         let _ = w.set_always_on_top(true);
-        app.state::<WidgetState>().runtime.lock().unwrap().hover_shown = reason == "hover";
+        app.state::<WidgetState>()
+            .runtime
+            .lock()
+            .unwrap()
+            .hover_shown = reason == "hover";
         let _ = app.emit_to("widget", "widget-shown", Shown { reason });
     }
 }
@@ -224,7 +276,11 @@ pub fn hide(app: &AppHandle) {
     if let Some(w) = widget(app) {
         let _ = w.hide();
     }
-    app.state::<WidgetState>().runtime.lock().unwrap().hover_shown = false;
+    app.state::<WidgetState>()
+        .runtime
+        .lock()
+        .unwrap()
+        .hover_shown = false;
 }
 
 /// Явная просьба показать виджет (кнопка, трей, горячая клавиша): выключенный виджет снова включается
@@ -279,12 +335,16 @@ pub fn start_hover_watch(app: AppHandle) {
                 continue;
             }
             let Some(w) = widget(&app) else { continue };
-            let Ok(cursor) = app.cursor_position() else { continue };
+            let Ok(cursor) = app.cursor_position() else {
+                continue;
+            };
             let visible = w.is_visible().unwrap_or(false);
 
             if !visible {
                 outside_since = None;
-                let hit = trigger_zone(&w, &cfg).map(|z| z.contains(cursor)).unwrap_or(false);
+                let hit = trigger_zone(&w, &cfg)
+                    .map(|z| z.contains(cursor))
+                    .unwrap_or(false);
                 if !hit {
                     inside_since = None;
                     continue;
@@ -315,11 +375,21 @@ pub fn start_hover_watch(app: AppHandle) {
                 continue;
             }
             let scale = w.scale_factor().unwrap_or(1.0);
-            let (Ok(p), Ok(s)) = (w.outer_position(), w.outer_size()) else { continue };
-            let area = Rect { x: p.x as f64, y: p.y as f64, w: s.width as f64, h: s.height as f64 }.grow(24.0 * scale);
+            let (Ok(p), Ok(s)) = (w.outer_position(), w.outer_size()) else {
+                continue;
+            };
+            let area = Rect {
+                x: p.x as f64,
+                y: p.y as f64,
+                w: s.width as f64,
+                h: s.height as f64,
+            }
+            .grow(24.0 * scale);
             if area.contains(cursor) {
                 outside_since = None;
-            } else if outside_since.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(700) {
+            } else if outside_since.get_or_insert_with(Instant::now).elapsed()
+                >= Duration::from_millis(700)
+            {
                 outside_since = None;
                 let _ = app.emit_to("widget", "widget-hiding", ());
                 std::thread::sleep(Duration::from_millis(160)); // даём виджету доиграть анимацию
@@ -405,7 +475,9 @@ pub fn widget_probe(app: AppHandle, hover: Option<bool>) -> WidgetProbe {
     let cfg = config(&app);
     let playing = is_playing(&app);
     let open = app_open(&app);
-    let visible = widget(&app).map(|w| w.is_visible().unwrap_or(false)).unwrap_or(false);
+    let visible = widget(&app)
+        .map(|w| w.is_visible().unwrap_or(false))
+        .unwrap_or(false);
     WidgetProbe {
         playing,
         app_open: open,

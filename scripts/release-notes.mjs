@@ -9,7 +9,7 @@
 // попадут в один релиз, потому что версия одна и та же.
 
 import { readFileSync, writeFileSync } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { join, dirname, isAbsolute, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -55,8 +55,10 @@ const out = wanted
 
 const target = process.argv[3]
 if (target) {
-  writeFileSync(join(root, target), out + '\n', 'utf8')
-  console.log(`Записано: ${target}`)
+  // Путь может быть абсолютным — тогда берём его как есть, иначе — от корня.
+  const file = isAbsolute(target) ? target : resolve(root, target)
+  writeFileSync(file, out + '\n', 'utf8')
+  console.log(`Записано: ${file}`)
 } else {
   console.log(out)
 }

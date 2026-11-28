@@ -51,7 +51,10 @@ fn base(status: StatusCode) -> tauri::http::response::Builder {
     Response::builder()
         .status(status)
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-        .header(header::ACCESS_CONTROL_EXPOSE_HEADERS, "Content-Range, Content-Length, Accept-Ranges")
+        .header(
+            header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            "Content-Range, Content-Length, Accept-Ranges",
+        )
         .header(header::ACCEPT_RANGES, "bytes")
         .header(header::CACHE_CONTROL, "no-store")
 }
@@ -61,13 +64,18 @@ fn error(status: StatusCode, msg: &str) -> Response<Vec<u8>> {
 }
 
 fn serve_file(path: &str, range: Option<(u64, Option<u64>)>) -> Response<Vec<u8>> {
-    let Ok(mut f) = File::open(path) else { return error(StatusCode::NOT_FOUND, "file not found") };
+    let Ok(mut f) = File::open(path) else {
+        return error(StatusCode::NOT_FOUND, "file not found");
+    };
     let total = f.metadata().map(|m| m.len()).unwrap_or(0);
     if total == 0 {
         return error(StatusCode::NOT_FOUND, "empty file");
     }
     let (start, end) = match range {
-        Some((s, e)) => (s.min(total - 1), e.unwrap_or(total - 1).min(total - 1).min(s + CHUNK - 1)),
+        Some((s, e)) => (
+            s.min(total - 1),
+            e.unwrap_or(total - 1).min(total - 1).min(s + CHUNK - 1),
+        ),
         None => (0, (CHUNK - 1).min(total - 1)),
     };
     let len = end - start + 1;
@@ -77,7 +85,10 @@ fn serve_file(path: &str, range: Option<(u64, Option<u64>)>) -> Response<Vec<u8>
     }
     base(StatusCode::PARTIAL_CONTENT)
         .header(header::CONTENT_TYPE, mime(path))
-        .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{total}"))
+        .header(
+            header::CONTENT_RANGE,
+            format!("bytes {start}-{end}/{total}"),
+        )
         .header(header::CONTENT_LENGTH, len.to_string())
         .body(buf)
         .unwrap()
@@ -90,7 +101,10 @@ fn serve_remote(url: &str, range: Option<(u64, Option<u64>)>) -> Response<Vec<u8
         None => (0, CHUNK - 1),
     };
     let agent: ureq::Agent = proxy::agent(30);
-    let resp = agent.get(url).header("Range", &format!("bytes={start}-{end}")).call();
+    let resp = agent
+        .get(url)
+        .header("Range", &format!("bytes={start}-{end}"))
+        .call();
     let mut resp = match resp {
         Ok(r) => r,
         Err(e) => return error(StatusCode::BAD_GATEWAY, &e.to_string()),
@@ -98,7 +112,13 @@ fn serve_remote(url: &str, range: Option<(u64, Option<u64>)>) -> Response<Vec<u8
     let status = resp.status();
     let headers = resp.headers().clone();
     let mut body = Vec::new();
-    if resp.body_mut().as_reader().take(CHUNK + 1024).read_to_end(&mut body).is_err() {
+    if resp
+        .body_mut()
+        .as_reader()
+        .take(CHUNK + 1024)
+        .read_to_end(&mut body)
+        .is_err()
+    {
         return error(StatusCode::BAD_GATEWAY, "stream interrupted");
     }
     let mut b = base(StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::OK));
@@ -107,7 +127,9 @@ fn serve_remote(url: &str, range: Option<(u64, Option<u64>)>) -> Response<Vec<u8
             b = b.header(h, v);
         }
     }
-    b.header(header::CONTENT_LENGTH, body.len().to_string()).body(body).unwrap()
+    b.header(header::CONTENT_LENGTH, body.len().to_string())
+        .body(body)
+        .unwrap()
 }
 
 /// Убирает из пути префикс «./» и ведущий слэш
@@ -204,7 +226,10 @@ fn rewrite_manifest(text: &str, base_url: Option<&Url>) -> String {
         }
         if let Some(rest) = trimmed.strip_prefix('#') {
             // Внутри атрибутов URI="…" тоже нужно переписать адрес
-            if rest.starts_with("EXT-X-MAP") || rest.starts_with("EXT-X-KEY") || rest.starts_with("EXT-X-MEDIA") {
+            if rest.starts_with("EXT-X-MAP")
+                || rest.starts_with("EXT-X-KEY")
+                || rest.starts_with("EXT-X-MEDIA")
+            {
                 out.push_str(&rewrite_attrs(trimmed, base_url));
             } else {
                 out.push_str(trimmed);
@@ -278,18 +303,29 @@ fn serve_segment(encoded: &str, range: Option<(u64, Option<u64>)>) -> Response<V
     };
     let status = resp.status();
     let mut body = Vec::new();
-    if resp.body_mut().as_reader().take(CHUNK + 1024).read_to_end(&mut body).is_err() {
+    if resp
+        .body_mut()
+        .as_reader()
+        .take(CHUNK + 1024)
+        .read_to_end(&mut body)
+        .is_err()
+    {
         return error(StatusCode::BAD_GATEWAY, "segment interrupted");
     }
     let mut b = base(StatusCode::from_u16(status.as_u16()).unwrap_or(StatusCode::OK));
-    if let Some(v) = resp.headers().get(&header::CONTENT_TYPE).and_then(|v| v.to_str().ok()) {
+    if let Some(v) = resp
+        .headers()
+        .get(&header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+    {
         b = b.header(header::CONTENT_TYPE, v);
     } else {
         b = b.header(header::CONTENT_TYPE, "video/mp4");
     }
-    b.header(header::CONTENT_LENGTH, body.len().to_string()).body(body).unwrap()
+    b.header(header::CONTENT_LENGTH, body.len().to_string())
+        .body(body)
+        .unwrap()
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -305,9 +341,14 @@ mod tests {
         assert!(out.contains("\n./s:"));
         assert!(out.contains("\n./h:"));
         // Адреса становятся абсолютными и кодируются
-        assert!(out.contains(&URL_SAFE_NO_PAD.encode("https://cdn.example.com/audio/aac/stream/data000.m4s".as_bytes())));
+        assert!(out.contains(
+            &URL_SAFE_NO_PAD
+                .encode("https://cdn.example.com/audio/aac/stream/data000.m4s".as_bytes())
+        ));
         // Инициализационный сегмент переписывается внутри атрибута
-        assert!(out.contains(&URL_SAFE_NO_PAD.encode("https://cdn.example.com/audio/aac/stream/init.mp4".as_bytes())));
+        assert!(out.contains(
+            &URL_SAFE_NO_PAD.encode("https://cdn.example.com/audio/aac/stream/init.mp4".as_bytes())
+        ));
         // Теги сохраняются
         assert!(out.contains("#EXTINF:10.0,"));
     }
@@ -325,12 +366,21 @@ mod tests {
             if line.starts_with('#') {
                 continue;
             }
-            assert!(line.starts_with("./"), "адрес должен быть относительным: {line}");
-            assert!(!line.starts_with("//"), "адрес не должен быть протокол-относительным: {line}");
+            assert!(
+                line.starts_with("./"),
+                "адрес должен быть относительным: {line}"
+            );
+            assert!(
+                !line.starts_with("//"),
+                "адрес не должен быть протокол-относительным: {line}"
+            );
         }
         assert!(out.contains("URI=\"./s:"));
         // Инициализационный сегмент тоже получает префикс сегмента
-        assert!(out.contains(&format!("URI=\"./s:{}", URL_SAFE_NO_PAD.encode("https://cdn.example.com/audio/init.mp4".as_bytes()))));
+        assert!(out.contains(&format!(
+            "URI=\"./s:{}",
+            URL_SAFE_NO_PAD.encode("https://cdn.example.com/audio/init.mp4".as_bytes())
+        )));
     }
 
     /// Плеер может оставить «./» в начале пути — такой запрос надо обслужить

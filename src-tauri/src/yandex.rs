@@ -70,7 +70,10 @@ fn agent() -> ureq::Agent {
 
 fn parse(mut resp: ureq::http::Response<ureq::Body>) -> Result<Value, String> {
     let status = resp.status();
-    let text = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
+    let text = resp
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| e.to_string())?;
     let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
     if !status.is_success() {
         let msg = v["error"]["message"]
@@ -79,7 +82,9 @@ fn parse(mut resp: ureq::http::Response<ureq::Body>) -> Result<Value, String> {
             .map(String::from)
             .unwrap_or_else(|| text.chars().take(200).collect());
         return Err(match status.as_u16() {
-            401 | 403 => format!("Яндекс отклонил запрос ({status}): {msg}. Попробуй войти заново."),
+            401 | 403 => {
+                format!("Яндекс отклонил запрос ({status}): {msg}. Попробуй войти заново.")
+            }
             _ => format!("Ошибка Яндекс Музыки ({status}): {msg}"),
         });
     }
@@ -119,7 +124,9 @@ fn session(app: &AppHandle) -> Result<Session, String> {
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 // ---------- Разбор ответов ----------
@@ -141,14 +148,23 @@ fn to_track(t: &Value) -> Option<YTrack> {
     };
     let artist = t["artists"]
         .as_array()
-        .map(|a| a.iter().filter_map(|x| x["name"].as_str()).collect::<Vec<_>>().join(", "))
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x["name"].as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
         .unwrap_or_default();
     let cover = t["coverUri"]
         .as_str()
         .or(album["coverUri"].as_str())
         .map(|u| format!("https://{}", u.replace("%%", "400x400")));
     Some(YTrack {
-        id: if album_id.is_empty() { id } else { format!("{id}:{album_id}") },
+        id: if album_id.is_empty() {
+            id
+        } else {
+            format!("{id}:{album_id}")
+        },
         title: t["title"].as_str().unwrap_or("Без названия").to_string(),
         artist,
         album: album["title"].as_str().unwrap_or_default().to_string(),
@@ -168,14 +184,22 @@ fn id_str(v: &Value) -> Option<String> {
 }
 
 fn cover_url(uri: Option<&str>, size: &str) -> Option<String> {
-    uri.filter(|u| !u.is_empty()).map(|u| format!("https://{}", u.replace("%%", size)))
+    uri.filter(|u| !u.is_empty())
+        .map(|u| format!("https://{}", u.replace("%%", size)))
 }
 
 /// Полные данные треков по списку id (запросы пачками)
 fn fetch_tracks(s: &Session, ids: &[String]) -> Result<Vec<YTrack>, String> {
     let mut out = Vec::with_capacity(ids.len());
     for chunk in ids.chunks(250) {
-        let res = post(s, "/tracks", &[("track-ids", chunk.join(",")), ("with-positions", "false".into())])?;
+        let res = post(
+            s,
+            "/tracks",
+            &[
+                ("track-ids", chunk.join(",")),
+                ("with-positions", "false".into()),
+            ],
+        )?;
         if let Some(arr) = res.as_array() {
             out.extend(arr.iter().filter_map(to_track));
         }
@@ -189,7 +213,11 @@ fn playlist_track_ids(pl: &Value) -> Vec<String> {
         .map(|a| {
             a.iter()
                 .filter_map(|x| {
-                    let t = if x["track"].is_object() { &x["track"] } else { x };
+                    let t = if x["track"].is_object() {
+                        &x["track"]
+                    } else {
+                        x
+                    };
                     to_track(t).map(|t| t.id)
                 })
                 .collect()
@@ -222,32 +250,36 @@ pub async fn yandex_login(app: AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let handle = app.clone();
-    WebviewWindowBuilder::new(&app, "yandex-auth", WebviewUrl::External(Url::parse(AUTH_URL).unwrap()))
-        .title("Вход в Яндекс")
-        .inner_size(500.0, 720.0)
-        .center()
-        .on_navigation(move |url: &Url| {
-            let token = url.fragment().and_then(|f| {
-                form_urlencoded::parse(f.as_bytes())
-                    .find(|(k, _)| k == "access_token")
-                    .map(|(_, v)| v.into_owned())
-            });
-            match token {
-                Some(token) => {
-                    let _ = handle.emit_to("main", "yandex-token", token);
-                    let h = handle.clone();
-                    tauri::async_runtime::spawn(async move {
-                        if let Some(w) = h.get_webview_window("yandex-auth") {
-                            let _ = w.close();
-                        }
-                    });
-                    false
-                }
-                None => true,
+    WebviewWindowBuilder::new(
+        &app,
+        "yandex-auth",
+        WebviewUrl::External(Url::parse(AUTH_URL).unwrap()),
+    )
+    .title("Вход в Яндекс")
+    .inner_size(500.0, 720.0)
+    .center()
+    .on_navigation(move |url: &Url| {
+        let token = url.fragment().and_then(|f| {
+            form_urlencoded::parse(f.as_bytes())
+                .find(|(k, _)| k == "access_token")
+                .map(|(_, v)| v.into_owned())
+        });
+        match token {
+            Some(token) => {
+                let _ = handle.emit_to("main", "yandex-token", token);
+                let h = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Some(w) = h.get_webview_window("yandex-auth") {
+                        let _ = w.close();
+                    }
+                });
+                false
             }
-        })
-        .build()
-        .map_err(|e| e.to_string())?;
+            None => true,
+        }
+    })
+    .build()
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -265,15 +297,24 @@ pub async fn yandex_login(_app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub async fn yandex_set_token(app: AppHandle, token: String) -> Result<Account, String> {
     let token = token.trim().to_string();
-    let probe = Session { token: token.clone(), uid: 0 };
+    let probe = Session {
+        token: token.clone(),
+        uid: 0,
+    };
     let res = blocking(move || get(&probe, "/account/status")).await?;
     let acc = &res["account"];
-    let uid = acc["uid"].as_u64().ok_or("Токен не подошёл: Яндекс не вернул аккаунт")?;
+    let uid = acc["uid"]
+        .as_u64()
+        .ok_or("Токен не подошёл: Яндекс не вернул аккаунт")?;
     *app.state::<YandexState>().0.lock().unwrap() = Some(Session { token, uid });
     Ok(Account {
         uid,
         login: acc["login"].as_str().unwrap_or_default().to_string(),
-        name: acc["displayName"].as_str().or(acc["fullName"].as_str()).unwrap_or_default().to_string(),
+        name: acc["displayName"]
+            .as_str()
+            .or(acc["fullName"].as_str())
+            .unwrap_or_default()
+            .to_string(),
         has_plus: res["plus"]["hasPlus"].as_bool().unwrap_or(false),
     })
 }
@@ -296,11 +337,20 @@ pub async fn yandex_liked_tracks(app: AppHandle) -> Result<Vec<YTrack>, String> 
             .map(|a| {
                 a.iter()
                     .filter_map(|t| {
-                        let id = t["id"].as_str().map(String::from).or(t["id"].as_u64().map(|n| n.to_string()))?;
-                        Some(match t["albumId"].as_str().map(String::from).or(t["albumId"].as_u64().map(|n| n.to_string())) {
-                            Some(a) => format!("{id}:{a}"),
-                            None => id,
-                        })
+                        let id = t["id"]
+                            .as_str()
+                            .map(String::from)
+                            .or(t["id"].as_u64().map(|n| n.to_string()))?;
+                        Some(
+                            match t["albumId"]
+                                .as_str()
+                                .map(String::from)
+                                .or(t["albumId"].as_u64().map(|n| n.to_string()))
+                            {
+                                Some(a) => format!("{id}:{a}"),
+                                None => id,
+                            },
+                        )
                     })
                     .collect()
             })
@@ -311,7 +361,10 @@ pub async fn yandex_liked_tracks(app: AppHandle) -> Result<Vec<YTrack>, String> 
 }
 
 fn load_playlist(s: &Session, kind: u64) -> Result<Value, String> {
-    get(s, &format!("/users/{}/playlists/{}?richTracks=true", s.uid, kind))
+    get(
+        s,
+        &format!("/users/{}/playlists/{}?richTracks=true", s.uid, kind),
+    )
 }
 
 fn to_playlist(pl: &Value) -> YPlaylist {
@@ -319,7 +372,13 @@ fn to_playlist(pl: &Value) -> YPlaylist {
         .as_array()
         .map(|a| {
             a.iter()
-                .filter_map(|x| to_track(if x["track"].is_object() { &x["track"] } else { x }))
+                .filter_map(|x| {
+                    to_track(if x["track"].is_object() {
+                        &x["track"]
+                    } else {
+                        x
+                    })
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -339,7 +398,9 @@ pub async fn yandex_playlists(app: AppHandle) -> Result<Vec<YPlaylist>, String> 
         let list = get(&s, &format!("/users/{}/playlists/list", s.uid))?;
         let mut out = Vec::new();
         for pl in list.as_array().cloned().unwrap_or_default() {
-            let Some(kind) = pl["kind"].as_u64() else { continue };
+            let Some(kind) = pl["kind"].as_u64() else {
+                continue;
+            };
             out.push(to_playlist(&load_playlist(&s, kind)?));
         }
         Ok(out)
@@ -362,10 +423,18 @@ pub async fn yandex_create_playlist(app: AppHandle, title: String) -> Result<YPl
 }
 
 #[tauri::command]
-pub async fn yandex_rename_playlist(app: AppHandle, kind: u64, title: String) -> Result<(), String> {
+pub async fn yandex_rename_playlist(
+    app: AppHandle,
+    kind: u64,
+    title: String,
+) -> Result<(), String> {
     let s = session(&app)?;
     blocking(move || {
-        post(&s, &format!("/users/{}/playlists/{}/name", s.uid, kind), &[("value", title)])?;
+        post(
+            &s,
+            &format!("/users/{}/playlists/{}/name", s.uid, kind),
+            &[("value", title)],
+        )?;
         Ok(())
     })
     .await
@@ -375,7 +444,11 @@ pub async fn yandex_rename_playlist(app: AppHandle, kind: u64, title: String) ->
 pub async fn yandex_delete_playlist(app: AppHandle, kind: u64) -> Result<(), String> {
     let s = session(&app)?;
     blocking(move || {
-        post(&s, &format!("/users/{}/playlists/{}/delete", s.uid, kind), &[])?;
+        post(
+            &s,
+            &format!("/users/{}/playlists/{}/delete", s.uid, kind),
+            &[],
+        )?;
         Ok(())
     })
     .await
@@ -385,7 +458,10 @@ fn change(s: &Session, kind: u64, revision: u64, diff: Value) -> Result<u64, Str
     let res = post(
         s,
         &format!("/users/{}/playlists/{}/change-relative", s.uid, kind),
-        &[("diff", diff.to_string()), ("revision", revision.to_string())],
+        &[
+            ("diff", diff.to_string()),
+            ("revision", revision.to_string()),
+        ],
     )?;
     Ok(res["revision"].as_u64().unwrap_or(revision + 1))
 }
@@ -394,7 +470,11 @@ fn change(s: &Session, kind: u64, revision: u64, diff: Value) -> Result<u64, Str
 /// Простые случаи (добавить в конец, убрать один) отправляются одной операцией,
 /// остальные (перестановка) — полной заменой содержимого.
 #[tauri::command]
-pub async fn yandex_set_playlist_tracks(app: AppHandle, kind: u64, track_ids: Vec<String>) -> Result<(), String> {
+pub async fn yandex_set_playlist_tracks(
+    app: AppHandle,
+    kind: u64,
+    track_ids: Vec<String>,
+) -> Result<(), String> {
     let s = session(&app)?;
     blocking(move || {
         let pl = load_playlist(&s, kind)?;
@@ -409,26 +489,48 @@ pub async fn yandex_set_playlist_tracks(app: AppHandle, kind: u64, track_ids: Ve
         // Добавлены треки в конец
         if new.len() > old.len() && old.iter().zip(&new).all(|(a, b)| same(a, b)) {
             let added: Vec<Value> = new[old.len()..].iter().map(|t| short(t)).collect();
-            change(&s, kind, revision, json!([{ "op": "insert", "at": old.len(), "tracks": added }]))?;
+            change(
+                &s,
+                kind,
+                revision,
+                json!([{ "op": "insert", "at": old.len(), "tracks": added }]),
+            )?;
             return Ok(());
         }
         // Удалён один трек
         if new.len() + 1 == old.len() {
-            let i = (0..old.len()).find(|&i| i >= new.len() || !same(&old[i], &new[i])).unwrap_or(0);
+            let i = (0..old.len())
+                .find(|&i| i >= new.len() || !same(&old[i], &new[i]))
+                .unwrap_or(0);
             let rest_ok = old[i + 1..].iter().zip(&new[i..]).all(|(a, b)| same(a, b));
             if rest_ok {
-                change(&s, kind, revision, json!([{ "op": "delete", "from": i, "to": i + 1, "tracks": [short(&old[i])] }]))?;
+                change(
+                    &s,
+                    kind,
+                    revision,
+                    json!([{ "op": "delete", "from": i, "to": i + 1, "tracks": [short(&old[i])] }]),
+                )?;
                 return Ok(());
             }
         }
         // Общий случай: очистить и вставить заново
         if !old.is_empty() {
             let all: Vec<Value> = old.iter().map(|t| short(t)).collect();
-            revision = change(&s, kind, revision, json!([{ "op": "delete", "from": 0, "to": old.len(), "tracks": all }]))?;
+            revision = change(
+                &s,
+                kind,
+                revision,
+                json!([{ "op": "delete", "from": 0, "to": old.len(), "tracks": all }]),
+            )?;
         }
         if !new.is_empty() {
             let all: Vec<Value> = new.iter().map(|t| short(t)).collect();
-            change(&s, kind, revision, json!([{ "op": "insert", "at": 0, "tracks": all }]))?;
+            change(
+                &s,
+                kind,
+                revision,
+                json!([{ "op": "insert", "at": 0, "tracks": all }]),
+            )?;
         }
         Ok(())
     })
@@ -438,7 +540,11 @@ pub async fn yandex_set_playlist_tracks(app: AppHandle, kind: u64, track_ids: Ve
 // ---------- Воспроизведение ----------
 
 fn now_ts() -> String {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs().to_string()
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        .to_string()
 }
 
 /// Новый способ: get-file-info с подписью HMAC-SHA256
@@ -485,16 +591,24 @@ fn legacy_url(s: &Session, track_id: &str) -> Result<String, String> {
                 .cloned()
         })
         .ok_or("Нет доступных файлов для трека")?;
-    let info_url = best["downloadInfoUrl"].as_str().ok_or("Нет ссылки download-info")?;
+    let info_url = best["downloadInfoUrl"]
+        .as_str()
+        .ok_or("Нет ссылки download-info")?;
     let mut resp = agent().get(info_url).call().map_err(|e| e.to_string())?;
-    let xml = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
+    let xml = resp
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| e.to_string())?;
     let (host, path, ts, sv) = (
         xml_tag(&xml, "host").ok_or("bad xml")?,
         xml_tag(&xml, "path").ok_or("bad xml")?,
         xml_tag(&xml, "ts").ok_or("bad xml")?,
         xml_tag(&xml, "s").ok_or("bad xml")?,
     );
-    let sign = format!("{:x}", md5::compute(format!("{LEGACY_SALT}{}{sv}", &path[1..])));
+    let sign = format!(
+        "{:x}",
+        md5::compute(format!("{LEGACY_SALT}{}{sv}", &path[1..]))
+    );
     Ok(format!("https://{host}/get-mp3/{sign}/{ts}{path}"))
 }
 
@@ -504,7 +618,8 @@ pub async fn yandex_stream_url(app: AppHandle, id: String) -> Result<String, Str
     let s = session(&app)?;
     blocking(move || {
         let track_id = split_id(&id).0;
-        file_info_url(&s, &track_id).or_else(|e1| legacy_url(&s, &track_id).map_err(|e2| format!("{e1}; {e2}")))
+        file_info_url(&s, &track_id)
+            .or_else(|e1| legacy_url(&s, &track_id).map_err(|e2| format!("{e1}; {e2}")))
     })
     .await
 }
@@ -517,7 +632,11 @@ pub async fn yandex_like(app: AppHandle, id: String, like: bool) -> Result<(), S
     let s = session(&app)?;
     blocking(move || {
         let action = if like { "add-multiple" } else { "remove" };
-        post(&s, &format!("/users/{}/likes/tracks/{action}", s.uid), &[("track-ids", id)])?;
+        post(
+            &s,
+            &format!("/users/{}/likes/tracks/{action}", s.uid),
+            &[("track-ids", id)],
+        )?;
         Ok(())
     })
     .await
@@ -536,13 +655,19 @@ pub struct SearchHit {
 /// Ищет каждый запрос в каталоге Яндекс Музыки. Запросы идут по очереди
 /// с небольшой паузой, чтобы не упереться в ограничения Яндекса.
 #[tauri::command]
-pub async fn yandex_search_many(app: AppHandle, queries: Vec<String>) -> Result<Vec<SearchHit>, String> {
+pub async fn yandex_search_many(
+    app: AppHandle,
+    queries: Vec<String>,
+) -> Result<Vec<SearchHit>, String> {
     let s = session(&app)?;
     blocking(move || {
         let mut out = Vec::with_capacity(queries.len());
         for q in queries {
             let enc: String = form_urlencoded::byte_serialize(q.as_bytes()).collect();
-            let res = get(&s, &format!("/search?text={enc}&type=track&page=0&nocorrect=false"));
+            let res = get(
+                &s,
+                &format!("/search?text={enc}&type=track&page=0&nocorrect=false"),
+            );
             let tracks = match res {
                 Ok(v) => v["tracks"]["results"]
                     .as_array()
@@ -567,7 +692,11 @@ fn lyrics_url(s: &Session, track_id: &str, format: &str) -> Option<String> {
     mac.update(format!("{track_id}{ts}").as_bytes());
     let sign = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
     let sign: String = form_urlencoded::byte_serialize(sign.as_bytes()).collect();
-    let res = get(s, &format!("/tracks/{track_id}/lyrics?format={format}&timeStamp={ts}&sign={sign}")).ok()?;
+    let res = get(
+        s,
+        &format!("/tracks/{track_id}/lyrics?format={format}&timeStamp={ts}&sign={sign}"),
+    )
+    .ok()?;
     res["downloadUrl"].as_str().map(String::from)
 }
 
@@ -630,10 +759,17 @@ fn to_artist(a: &Value) -> Option<YArtist> {
     Some(YArtist {
         id: id_str(&a["id"])?,
         name: a["name"].as_str()?.to_string(),
-        cover: cover_url(a["cover"]["uri"].as_str().or(a["ogImage"].as_str()), "400x400"),
+        cover: cover_url(
+            a["cover"]["uri"].as_str().or(a["ogImage"].as_str()),
+            "400x400",
+        ),
         genres: a["genres"]
             .as_array()
-            .map(|g| g.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+            .map(|g| {
+                g.iter()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect()
+            })
             .unwrap_or_default(),
     })
 }
@@ -644,9 +780,16 @@ fn to_album(a: &Value) -> Option<YAlbum> {
         id: id_str(&a["id"])?,
         title: a["title"].as_str()?.to_string(),
         artist: artists
-            .map(|x| x.iter().filter_map(|v| v["name"].as_str()).collect::<Vec<_>>().join(", "))
+            .map(|x| {
+                x.iter()
+                    .filter_map(|v| v["name"].as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
             .unwrap_or_default(),
-        artist_id: artists.and_then(|x| x.first()).and_then(|v| id_str(&v["id"])),
+        artist_id: artists
+            .and_then(|x| x.first())
+            .and_then(|v| id_str(&v["id"])),
         year: a["year"].as_u64(),
         cover: cover_url(a["coverUri"].as_str(), "400x400"),
         track_count: a["trackCount"].as_u64().unwrap_or(0),
@@ -660,7 +803,9 @@ fn to_album(a: &Value) -> Option<YAlbum> {
 }
 
 fn list<T>(v: &Value, f: fn(&Value) -> Option<T>) -> Vec<T> {
-    v.as_array().map(|a| a.iter().filter_map(f).collect()).unwrap_or_default()
+    v.as_array()
+        .map(|a| a.iter().filter_map(f).collect())
+        .unwrap_or_default()
 }
 
 #[derive(Serialize)]
@@ -680,7 +825,10 @@ pub async fn yandex_search(app: AppHandle, text: String) -> Result<CatalogSearch
     let s = session(&app)?;
     blocking(move || {
         let enc: String = form_urlencoded::byte_serialize(text.as_bytes()).collect();
-        let r = get(&s, &format!("/search?text={enc}&type=all&page=0&nocorrect=false"))?;
+        let r = get(
+            &s,
+            &format!("/search?text={enc}&type=all&page=0&nocorrect=false"),
+        )?;
         let best = &r["best"];
         Ok(CatalogSearch {
             tracks: list(&r["tracks"]["results"], to_track),
@@ -715,7 +863,10 @@ pub async fn yandex_artist(app: AppHandle, id: String) -> Result<ArtistPage, Str
         let a = &r["artist"];
         Ok(ArtistPage {
             artist: to_artist(a).ok_or("Яндекс не вернул исполнителя")?,
-            description: a["description"]["text"].as_str().map(String::from).filter(|d| !d.trim().is_empty()),
+            description: a["description"]["text"]
+                .as_str()
+                .map(String::from)
+                .filter(|d| !d.trim().is_empty()),
             popular: list(&r["popularTracks"], to_track),
             albums: list(&r["albums"], to_album),
             also: list(&r["alsoAlbums"], to_album),

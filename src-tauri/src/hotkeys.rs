@@ -62,7 +62,10 @@ pub fn apply_hotkeys(app: AppHandle, config: HotkeyConfig) -> Vec<String> {
         }
     }
     if config.media_keys {
-        pairs.push((Shortcut::new(None, Code::MediaPlayPause), "play-pause".into()));
+        pairs.push((
+            Shortcut::new(None, Code::MediaPlayPause),
+            "play-pause".into(),
+        ));
         pairs.push((Shortcut::new(None, Code::MediaTrackNext), "next".into()));
         pairs.push((Shortcut::new(None, Code::MediaTrackPrevious), "prev".into()));
     }
@@ -79,4 +82,3 @@ pub fn apply_hotkeys(app: AppHandle, config: HotkeyConfig) -> Vec<String> {
     *app.state::<HotkeyState>().0.lock().unwrap() = map;
     errors
 }
-

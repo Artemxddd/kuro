@@ -98,7 +98,11 @@ fn parse_transcription(body: &str) -> Result<SpeechResult, String> {
         .trim()
         .to_string();
     if text.is_empty() && !words.is_empty() {
-        text = words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
+        text = words
+            .iter()
+            .map(|w| w.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
     }
 
     // Длительность: число или строка с числом
@@ -113,7 +117,11 @@ fn parse_transcription(body: &str) -> Result<SpeechResult, String> {
         })
         .unwrap_or(0.0);
 
-    Ok(SpeechResult { text, words, duration })
+    Ok(SpeechResult {
+        text,
+        words,
+        duration,
+    })
 }
 
 /// MIME-тип аудиофайла по расширению
@@ -219,7 +227,11 @@ fn transcribe(query: &SpeechQuery) -> Result<SpeechResult, String> {
 
     // Адрес сервиса
     let base = query.base_url.trim();
-    let base = if base.is_empty() { DEFAULT_BASE_URL } else { base };
+    let base = if base.is_empty() {
+        DEFAULT_BASE_URL
+    } else {
+        base
+    };
     let url = format!("{}/audio/transcriptions", base.trim_end_matches('/'));
 
     // Читаем файл целиком: multipart-тело собирается в памяти
@@ -322,7 +334,8 @@ mod tests {
 
     #[test]
     fn parses_response_without_words() {
-        let r = parse_transcription(r#"{"text":"просто текст"}"#).expect("ответ должен разбираться");
+        let r =
+            parse_transcription(r#"{"text":"просто текст"}"#).expect("ответ должен разбираться");
         assert_eq!(r.text, "просто текст");
         assert!(r.words.is_empty());
         assert_eq!(r.duration, 0.0);
@@ -355,7 +368,9 @@ mod tests {
         let fields = vec![("model".to_string(), "whisper-1".to_string())];
         let body = build_multipart("BOUND", &fields, "audio.mp3", "audio/mpeg", b"DATA");
         let text = String::from_utf8_lossy(&body);
-        assert!(text.contains("--BOUND\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nwhisper-1\r\n"));
+        assert!(text.contains(
+            "--BOUND\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nwhisper-1\r\n"
+        ));
         assert!(text.contains("name=\"file\"; filename=\"audio.mp3\""));
         assert!(text.contains("Content-Type: audio/mpeg"));
         assert!(text.ends_with("\r\n--BOUND--\r\n"));

@@ -6,7 +6,7 @@ body:
     id: idea
     attributes:
       label: Что хочется
-      description: Опишите идею: что именно должно измениться или появиться.
+      description: "Опишите идею: что именно должно измениться или появиться."
     validations:
       required: true
 
