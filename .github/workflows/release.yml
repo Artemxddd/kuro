@@ -1,0 +1,272 @@
+name: Релиз
+
+# Собирает дистрибутив по тегу вида v1.16.0 и выкладывает его в Releases:
+#   - установщик NSIS для Windows (KURO_<версия>_x64-setup.exe)
+#   - портативный архив без установки (KURO-<версия>-portable.zip)
+#   - APK для Android (если задан ключ подписи в секретах)
+#
+# Как выпустить новую версию:
+#   1. В CHANGELOG.md добавить раздел с новой версией.
+#   2. Поднять версию в package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json,
+#      apk/package.json, apk/src-tauri/Cargo.toml, apk/src-tauri/tauri.conf.json.
+#   3. Сделать коммит, затем: git tag v1.17.0 && git push origin main --tags
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Тег версии, например v1.16.0'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CI: true
+
+jobs:
+  windows:
+    name: Windows — установщик и портативный архив
+    runs-on: windows-latest
+    env:
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Установка зависимостей
+        run: npm ci
+
+      # Подпись нужна, чтобы Windows SmartScreen не ругался на «неизвестный
+      # издатель». Сертификат хранится в секретах репозитория; если его нет,
+      # сборка идёт без подписи — это не ошибка.
+      - name: Импорт сертификата подписи
+        if: env.WINDOWS_CERTIFICATE != ''
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path certificate -Force | Out-Null
+          Set-Content -Path certificate/tempCert.txt -Value $env:WINDOWS_CERTIFICATE
+          certutil -decode certificate/tempCert.txt certificate/certificate.pfx
+          $secure = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
+          $cert = Import-PfxCertificate -FilePath certificate/certificate.pfx -CertStoreLocation Cert:\CurrentUser\My -Password $secure
+
+          $conf = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $conf.bundle.windows | Add-Member -NotePropertyName certificateThumbprint -NotePropertyValue $cert.Thumbprint -Force
+          $conf.bundle.windows | Add-Member -NotePropertyName digestAlgorithm -NotePropertyValue 'sha256' -Force
+          $conf.bundle.windows | Add-Member -NotePropertyName timestampUrl -NotePropertyValue 'http://timestamp.digicert.com' -Force
+          $conf | ConvertTo-Json -Depth 20 | Set-Content src-tauri/tauri.conf.json -Encoding utf8NoBOM
+          Write-Host "Сертификат $($cert.Thumbprint) подключён"
+
+      - name: Сборка инсталлятора NSIS
+        run: npm run tauri -- build --bundles nsis
+
+      - name: Портативный архив
+        run: npm run package -- -KeepBuild
+
+      - name: Контрольные суммы
+        shell: pwsh
+        run: |
+          $files = @()
+          $files += Get-ChildItem installer -Filter '*.exe' -File
+          $files += Get-ChildItem installer\portable -Filter '*.zip' -File
+          $lines = foreach ($f in $files) {
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $f.FullName).Hash.ToLower()
+            "$hash  $($f.Name)"
+          }
+          $lines | Set-Content -Path installer\SHA256SUMS.txt -Encoding utf8NoBOM
+          $lines | Write-Host
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            installer/*.exe
+            installer/portable/*.zip
+            installer/SHA256SUMS.txt
+          if-no-files-found: error
+
+  android:
+    name: Android — APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apk/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android, i686-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri
+            apk/src-tauri
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Пакеты Android SDK
+        run: |
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.1.12297006"
+
+      - name: cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Установка зависимостей
+        working-directory: apk
+        run: npm ci
+
+      - name: Подготовка Android-проекта
+        working-directory: apk
+        run: npm run tauri -- android init
+
+      # Ключ подписи лежит в секретах репозитория. Без него APK не поставить
+      # на телефон, поэтому сборка APK просто пропускается.
+      - name: Ключ подписи
+        id: keystore
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+            echo "Ключ подписи не задан — сборка APK пропускается."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/keystore.jks"
+          echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+          echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+
+      - name: Сборка APK
+        if: steps.keystore.outputs.has_keystore == 'true'
+        working-directory: apk
+        run: npm run tauri -- android build -- --apk
+
+      - name: Подпись APK
+        if: steps.keystore.outputs.has_keystore == 'true'
+        shell: bash
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          ZIPALIGN="$BUILD_TOOLS/zipalign"
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+
+          APK=$(find apk/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)
+          if [ -z "$APK" ]; then
+            echo "APK не найден после сборки" >&2
+            exit 1
+          fi
+          echo "Подписываем $APK"
+
+          mkdir -p apk/release
+          "$ZIPALIGN" -p -f 4 "$APK" "$RUNNER_TEMP/kuro-aligned.apk"
+          "$APKSIGNER" sign \
+            --ks "$RUNNER_TEMP/keystore.jks" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$KEYSTORE_PASSWORD" \
+            --key-pass "pass:$KEYSTORE_PASSWORD" \
+            --v4-signing-enabled false \
+            --out apk/release/KURO-Mobile.apk \
+            "$RUNNER_TEMP/kuro-aligned.apk"
+
+          VERSION=$(node -p "require('./apk/package.json').version")
+          mv apk/release/KURO-Mobile.apk "apk/release/KURO-Mobile-$VERSION-universal.apk"
+          cd apk/release
+          sha256sum "KURO-Mobile-$VERSION-universal.apk" > "SHA256SUMS-$VERSION.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.keystore.outputs.has_keystore == 'true'
+        with:
+          name: android
+          path: apk/release/*
+          if-no-files-found: error
+
+  release:
+    name: Публикация в Releases
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Определяем версию
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${{ github.ref_name }}"
+            echo "verify=--verify-tag" >> "$GITHUB_OUTPUT"
+          else
+            TAG="${{ inputs.tag }}"
+            echo "verify=" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "Тег: $TAG"
+
+      - name: Примечания к релизу
+        shell: bash
+        run: |
+          VERSION="${{ steps.ver.outputs.version }}"
+          node scripts/release-notes.mjs "$VERSION" release-notes.md || \
+            echo "Раздел для версии $VERSION в CHANGELOG.md не найден."
+
+      - name: Контрольные суммы всех файлов
+        shell: bash
+        run: |
+          cd dist
+          find . -maxdepth 2 -type f ! -name 'SHA256SUMS*' -printf '%P\n' | sort | while read -r f; do
+            sha256sum "$f"
+          done > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Создание релиза
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          VERIFY: ${{ steps.ver.outputs.verify }}
+        run: |
+          NOTES=""
+          if [ -f release-notes.md ]; then
+            NOTES="$(cat release-notes.md)"
+          fi
+          gh release create "$TAG" \
+            --title "KURO $TAG" \
+            --notes "$NOTES" \
+            $VERIFY \
+            dist/*

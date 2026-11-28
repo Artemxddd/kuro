@@ -1,0 +1,42 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      frontend:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "@tauri-apps/*"
+
+  - package-ecosystem: npm
+    directory: /apk
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    groups:
+      mobile:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "@tauri-apps/*"
+
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: cargo
+    directory: /apk/src-tauri
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

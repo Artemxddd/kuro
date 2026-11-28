@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "KURO",
+  "version": "1.16.0",
+  "identifier": "com.kuro.player",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1425",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "KURO",
+        "url": "index.html",
+        "width": 420,
+        "height": 860,
+        "resizable": true,
+        "backgroundColor": "#08080d"
+      }
+    ],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png"
+    ],
+    "publisher": "KURO",
+    "shortDescription": "Музыкальный плеер для телефона",
+    "longDescription": "KURO Mobile — музыкальный плеер для Android: поиск и прослушивание в YouTube Music, SoundCloud, Яндекс Музыке и Spotify. Текст песни, очередь и подборка «Мой эфир».",
+    "copyright": "KURO",
+    "android": {
+      "minSdkVersion": 24
+    }
+  }
+}

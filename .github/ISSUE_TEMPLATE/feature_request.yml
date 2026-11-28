@@ -1,0 +1,41 @@
+name: Предложение
+description: Идея, доработка или новый сервис
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Что хочется
+      description: Опишите идею: что именно должно измениться или появиться.
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Зачем это нужно
+      description: Как это улучшит работу с плеером.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Как решали вы
+      description: Если есть обходной путь — опишите его. Это помогает понять, чего не хватает.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Раздел
+      options:
+        - Интерфейс
+        - Библиотека и плейлисты
+        - Сервисы (Яндекс, Spotify, SoundCloud, YouTube Music)
+        - Плеер и звук
+        - Текст песни
+        - Виджет и горячие клавиши
+        - Мобильная версия
+        - Другое
+    validations:
+      required: true

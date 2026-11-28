@@ -1,0 +1,62 @@
+# --- Сборка и зависимости ---
+node_modules
+dist
+src-tauri/target
+src-tauri/gen
+installer
+
+# --- Мобильная версия ---
+apk/node_modules
+apk/dist
+apk/src-tauri/target
+apk/src-tauri/gen
+apk/release
+
+# --- Ключ подписи Android: строго секрет, никогда не коммитить ---
+# Файл лежит локально в apk/keystore/kuro-release.jks.
+# В CI подпись берётся из секретов репозитория (KEYSTORE_BASE64 и др.).
+apk/keystore
+*.jks
+*.keystore
+
+# --- Рабочие папки и инструменты разработки ---
+# .tools — сторонние утилиты (il2cppdumper и т.п.), .tmp — временные скрипты
+.tools
+.tmp
+
+# --- Соседние проекты и внешние ссылки ---
+# beat-ximora — отдельный проект, echelon — ссылка на папку за пределами репозитория
+beat-ximora
+echelon
+copy_to_ssd.ps1
+
+# --- Медиа-файлы в корне: черновые картинки и запросы генерации ---
+# К проекту отношения не имеют, в репозитории им не место.
+*.zip
+*.jpg
+*.jpeg
+*.png
+*.webp
+!src/assets/**
+!src-tauri/icons/**
+!apk/src/assets/**
+!apk/src-tauri/icons/**
+!docs/img/**
+!icon.png
+!icon.ico
+*request.json
+
+# --- Логи и временные файлы ---
+*.log
+*.tmp
+*.bak
+npm-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Локальное окружение ---
+.env
+.env.*
+!.env.example

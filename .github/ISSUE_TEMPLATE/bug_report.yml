@@ -1,0 +1,74 @@
+name: Ошибка
+description: Что-то в плеере работает не так
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Что произошло
+      description: Опишите проблему своими словами.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как воспроизвести
+      description: Шаги, чтобы повторить ошибку.
+      placeholder: |
+        1. Открываю «Библиотеку»
+        2. Нажимаю «Выбрать папку»
+        3. Выбираю D:\Music
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Что ожидалось
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Версия KURO
+      placeholder: 1.16.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: build
+    attributes:
+      label: Сборка
+      options:
+        - Установщик (.exe)
+        - Портативный архив (ZIP)
+        - Приложение для Android (APK)
+        - Сборка из исходников
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Система
+      placeholder: Windows 11 x64
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Логи или скриншот
+      description: |
+        Логи лежат в `%APPDATA%\com.kuro.app\logs` (если включали их в
+        настройках). Скриншот можно прикрепить перетаскиванием в это поле.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Проверить
+      options:
+        - label: Проблема не связана с моими учётными данными — я их не прикладываю
+          required: false

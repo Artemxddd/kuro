@@ -1,0 +1,79 @@
+name: CI
+
+# Проверки на каждый пуш и pull request: интерфейс, тесты ядра, форматирование.
+# Ничего не собирает в релиз — этим занимается workflow release.yml.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Интерфейс
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Установка зависимостей
+        run: npm ci
+
+      - name: Проверка типов (svelte-check)
+        run: npm run check
+
+      - name: Тесты интерфейса
+        run: npm test
+
+  core:
+    name: Ядро
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Тесты ядра
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+
+      - name: Форматирование
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+
+  mobile:
+    name: Мобильная версия
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apk/package-lock.json
+
+      - name: Установка зависимостей
+        working-directory: apk
+        run: npm ci
+
+      - name: Проверка типов (svelte-check)
+        working-directory: apk
+        run: npm run check
