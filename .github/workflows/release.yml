@@ -71,8 +71,10 @@ jobs:
           $conf | ConvertTo-Json -Depth 20 | Set-Content src-tauri/tauri.conf.json -Encoding utf8NoBOM
           Write-Host "Сертификат $($cert.Thumbprint) подключён"
 
+      # Штатный скрипт проекта: собирает интерфейс, ядро, инсталлятор NSIS
+      # и кладёт его в installer\ — оттуда он и уедет в релиз.
       - name: Сборка инсталлятора NSIS
-        run: npm run tauri -- build --bundles nsis
+        run: npm run release -- -KeepBuild
 
       - name: Портативный архив
         run: npm run package -- -KeepBuild
@@ -295,8 +297,18 @@ jobs:
           fi
           printf 'Загружаем: %s\n' "${files[@]}"
 
-          gh release create "$TAG" \
-            --title "KURO $TAG" \
-            --notes "$NOTES" \
-            $VERIFY \
-            "${files[@]}"
+          # Повторный запуск (например, после пересборки) не должен падать
+          # из-за уже существующего релиза: файлы просто обновляются.
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Релиз $TAG уже есть — обновляем файлы."
+            gh release upload "$TAG" "${files[@]}" --clobber
+            if [ -f release-notes.md ]; then
+              gh release edit "$TAG" --notes "$(cat release-notes.md)"
+            fi
+          else
+            gh release create "$TAG" \
+              --title "KURO $TAG" \
+              --notes "$NOTES" \
+              $VERIFY \
+              "${files[@]}"
+          fi
