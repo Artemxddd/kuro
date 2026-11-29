@@ -204,7 +204,11 @@ jobs:
           ZIPALIGN="$BUILD_TOOLS/zipalign"
           APKSIGNER="$BUILD_TOOLS/apksigner"
 
-          APK=$(find apk/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -1)
+          # Сначала ищем готовый (без unsigned), иначе — любой.
+          APK=$(find apk/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' ! -name '*unsigned*' | sort | head -1)
+          if [ -z "$APK" ]; then
+            APK=$(find apk/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | sort | head -1)
+          fi
           if [ -z "$APK" ]; then
             echo "APK не найден после сборки" >&2
             exit 1
@@ -237,6 +241,9 @@ jobs:
   release:
     name: Публикация в Releases
     needs: [windows, android]
+    # APK — необязательная часть: если сборка Android сорвалась, установщик
+    # и портативный архив всё равно должны уйти в релиз.
+    if: always() && needs.windows.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -244,6 +251,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: '*'
           merge-multiple: true
 
       - name: Определяем версию
