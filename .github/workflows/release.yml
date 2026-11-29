@@ -126,7 +126,7 @@ jobs:
             src-tauri
             apk/src-tauri
 
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
 
       - name: Пакеты Android SDK
         run: |
