@@ -1,10 +1,14 @@
 version: 2
 updates:
+  # Раз в неделю, а не каждый месяц: так обновления не набегают пачками,
+  # а зависимости не успевают устареть. Недельный цикл — компромисс между
+  # свежестью и количеством pull request.
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: monthly
-    open-pull-requests-limit: 5
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
     groups:
       frontend:
         patterns:
@@ -15,8 +19,9 @@ updates:
   - package-ecosystem: npm
     directory: /apk
     schedule:
-      interval: monthly
-    open-pull-requests-limit: 5
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
     groups:
       mobile:
         patterns:
@@ -27,16 +32,31 @@ updates:
   - package-ecosystem: cargo
     directory: /src-tauri
     schedule:
-      interval: monthly
-    open-pull-requests-limit: 5
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      rust-core:
+        patterns:
+          - "*"
 
   - package-ecosystem: cargo
     directory: /apk/src-tauri
     schedule:
-      interval: monthly
-    open-pull-requests-limit: 5
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      rust-mobile:
+        patterns:
+          - "*"
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns:
+          - "*"
