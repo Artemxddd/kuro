@@ -90,7 +90,7 @@ jobs:
           $lines | Set-Content -Path installer\SHA256SUMS.txt -Encoding utf8NoBOM
           $lines | Write-Host
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: |
@@ -204,7 +204,7 @@ jobs:
           cd apk/release
           sha256sum "KURO-Mobile-$VERSION-universal.apk" > "SHA256SUMS-$VERSION.txt"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.keystore.outputs.has_keystore == 'true'
         with:
           name: android
